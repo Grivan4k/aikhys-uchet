@@ -1,0 +1,9 @@
+/target
+**/node_modules
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.idea/
+.vscode/
+gen/android/app/build/
