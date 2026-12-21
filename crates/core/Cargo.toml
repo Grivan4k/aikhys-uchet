@@ -1,0 +1,11 @@
+[package]
+name = "aikhys-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Модель данных и правила учета комиссионной торговли"
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = "1"
