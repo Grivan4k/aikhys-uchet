@@ -50,3 +50,4 @@ tr.sel td{background:var(--sel)}
 .kv span:nth-child(odd){color:var(--muted)}
 .price{font-size:22px;font-weight:700}
 .m header .status{color:var(--side-soft);font-weight:400}
+.form input,.form select,.form textarea{min-width:0;width:100%}
