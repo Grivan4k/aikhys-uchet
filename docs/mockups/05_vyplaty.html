@@ -1,0 +1,14 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><title>05_vyplaty</title></head>
+<body><div class="app"><aside class="side" style="position:relative"><div class="brand">Ай Хыс<small>учет комиссионной торговли</small></div><div class="sec">Работа</div><a href="#" class="">Продажа</a><a href="#" class="">Прием на комиссию</a><a href="#" class="">Изделия</a><a href="#" class="">Документы</a><div class="sec">Справочники</div><a href="#" class="">Мастера</a><a href="#" class="">Категории и материалы</a><div class="sec">Расчеты</div><a href="#" class="on">Задолженность и выплаты</a><a href="#" class="">Отчеты</a><div class="sec">Сервис</div><a href="#" class="">Пользователи</a><a href="#" class="">Резервная копия</a>
+<div class="user">Администратор: Майнагашева О. Н.</div></aside><main>
+<h1>Задолженность перед мастерами</h1>
+<div class="bar"><label class="muted">Период</label><input value="01.12.2026" style="width:110px">–<input value="21.12.2026" style="width:110px"><button>Сформировать</button><span class="grow"></span><button>Печать</button><button>Экспорт в CSV</button></div>
+<table><tr><th>Мастер</th><th class="n">Продано, шт.</th><th class="n">Выручка, ₽</th><th class="n">Вознаграждение, ₽</th><th class="n">Начислено, ₽</th><th class="n">Выплачено, ₽</th><th class="n">Долг, ₽</th></tr>
+<tr><td>Боргоякова Н. С.</td><td class="n">14</td><td class="n">5 840,00</td><td class="n">1 752,00</td><td class="n">4 088,00</td><td class="n">3 500,00</td><td class="n"><b>588,00</b></td></tr>
+<tr class="sel"><td>Кызласова Е. П.</td><td class="n">3</td><td class="n">9 600,00</td><td class="n">2 400,00</td><td class="n">7 200,00</td><td class="n">4 800,00</td><td class="n"><b>2 400,00</b></td></tr>
+<tr><td>Чертыков А. И.</td><td class="n">2</td><td class="n">12 650,00</td><td class="n">2 530,00</td><td class="n">10 120,00</td><td class="n">0,00</td><td class="n"><b>10 120,00</b></td></tr>
+<tr><th>Итого</th><th class="n">19</th><th class="n">28 090,00</th><th class="n">6 682,00</th><th class="n">21 408,00</th><th class="n">8 300,00</th><th class="n">13 108,00</th></tr></table>
+<div class="panel" style="margin-top:12px;width:560px"><h2>Выплата мастеру Кызласовой Е. П.</h2>
+<div class="form" style="grid-template-columns:120px 1fr"><label>Сумма, ₽</label><input value="3 000,00"><label>Способ</label><select><option>Перевод на карту</option></select></div>
+<div class="msg err" style="margin:10px 0 0">Сумма выплаты 3 000,00 ₽ больше долга 2 400,00 ₽</div>
+<div class="bar" style="margin:10px 0 0;justify-content:flex-end"><button class="primary">Провести выплату</button></div></div></main></div></body></html>
