@@ -45,7 +45,7 @@ TABLES = [
                  F("first_name", "TEXT(50)", "Имя"),
                  F("middle_name", "TEXT(50)", "Отчество", req=False),
                  F("phone", "TEXT(20)", "Телефон"),
-                 F("inn", "TEXT(12)", "ИНН", req=False),
+                 F("inn", "TEXT(12)", "ИНН физического лица (12 цифр)", req=False),
                  F("status_id", "INTEGER", "Статус мастера", "FK", "master_status"),
                  F("payout_method_id", "INTEGER", "Способ выплаты", "FK", "payout_method"),
                  F("is_archived", "INTEGER", "Признак архивной записи (0 или 1)"),
@@ -94,7 +94,7 @@ TABLES = [
                  F("metal_id", "INTEGER", "Металл", "FK", "metal"),
                  F("fineness", "INTEGER", "Проба"),
                  F("weight_mg", "INTEGER", "Масса изделия, мг"),
-                 F("uin", "TEXT(16)", "УИН в ГИИС ДМДК", req=False)]),
+                 F("uin", "TEXT(32)", "УИН в ГИИС ДМДК (цифры и латинские буквы)", req=False)]),
     dict(name="jewelry_insert", ru="Вставки украшений", kind="line",
          fields=[F("item_id", "INTEGER", "Украшение", "PK, FK", "jewelry"),
                  F("line_no", "INTEGER", "Номер строки", "PK"),
@@ -191,7 +191,8 @@ CHECKS = {
     ("precious_info", "fineness"): "fineness BETWEEN 100 AND 999",
     ("precious_info", "weight_mg"): "weight_mg > 0",
     ("jewelry_insert", "quantity"): "quantity > 0",
-    ("master", "inn"): "inn IS NULL OR length(inn) IN (10, 12)",
+    ("master", "inn"): "inn IS NULL OR (length(inn) = 12 AND inn NOT GLOB '*[^0-9]*')",
+    ("precious_info", "uin"): "uin IS NULL OR (length(uin) BETWEEN 1 AND 32 AND uin NOT GLOB '*[^0-9A-Za-z]*')",
 }
 
 

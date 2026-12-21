@@ -79,7 +79,7 @@ CREATE TABLE master (
     first_name TEXT NOT NULL CHECK ((length(first_name) <= 50)),
     middle_name TEXT CHECK ((length(middle_name) <= 50)),
     phone TEXT NOT NULL CHECK ((length(phone) <= 20)),
-    inn TEXT CHECK ((length(inn) <= 12) AND (inn IS NULL OR length(inn) IN (10, 12))),
+    inn TEXT CHECK ((length(inn) <= 12) AND (inn IS NULL OR (length(inn) = 12 AND inn NOT GLOB '*[^0-9]*'))),
     status_id INTEGER NOT NULL,
     payout_method_id INTEGER NOT NULL,
     is_archived INTEGER NOT NULL CHECK ((is_archived IN (0, 1))),
@@ -168,7 +168,7 @@ CREATE TABLE precious_info (
     metal_id INTEGER NOT NULL,
     fineness INTEGER NOT NULL CHECK ((fineness BETWEEN 100 AND 999)),
     weight_mg INTEGER NOT NULL CHECK ((weight_mg > 0)),
-    uin TEXT CHECK ((length(uin) <= 16)),
+    uin TEXT CHECK ((length(uin) <= 32) AND (uin IS NULL OR (length(uin) BETWEEN 1 AND 32 AND uin NOT GLOB '*[^0-9A-Za-z]*'))),
     PRIMARY KEY (item_id),
     FOREIGN KEY (item_id) REFERENCES jewelry (item_id),
     FOREIGN KEY (metal_id) REFERENCES metal (id)
