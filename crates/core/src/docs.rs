@@ -70,15 +70,19 @@ pub fn post_sale(conn: &mut Connection, user_id: i64, s: &SaleIn) -> Result<Post
     let id = next_id(&tx, "sale")?;
     let number = format!("П-{id:06}");
     tx.execute(
-        "INSERT INTO sale (id, number, doc_date, payment_method_id, user_id, is_posted) VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+        "INSERT INTO sale (id, number, doc_date, payment_method_id, user_id, is_posted) \
+         VALUES (?1, ?2, ?3, ?4, ?5, 1)",
         params![id, number, s.doc_date, s.payment_method_id, user_id],
     )?;
     for (n, (item_id, qty)) in merged.iter().enumerate() {
         let item = items::card(&tx, *item_id)?;
-        rules::check_sale(&item.sale_check(), *qty)
-            .map_err(|e| AppError::Rule(format!("{} «{}»: {e}", item.inventory_no, item.name)))?;
+        // правила П-3 – П-5; при ошибке транзакция не фиксируется
+        rules::check_sale(&item.sale_check(), *qty).map_err(|e| {
+            AppError::Rule(format!("{} «{}»: {e}", item.inventory_no, item.name))
+        })?;
         tx.execute(
-            "INSERT INTO sale_line (sale_id, line_no, item_id, quantity, price_kop, commission_bp) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO sale_line (sale_id, line_no, item_id, quantity, price_kop, commission_bp) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![id, n as i64 + 1, item_id, qty, item.price_kop, item.commission_bp],
         )?;
         items::refresh_status(&tx, *item_id)?;

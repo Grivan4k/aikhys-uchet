@@ -102,12 +102,16 @@ async function find(text) {
 // Сканер камеры – плагин Tauri barcode-scanner (есть только в приложении на телефоне)
 async function scan() {
   const invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
-  if (!invoke) { $('#res').innerHTML = '<div class="msg">Сканер работает только в приложении на телефоне</div>'; return; }
+  if (!invoke) {
+    $('#res').innerHTML = '<div class="msg">Сканер работает только в приложении на телефоне</div>';
+    return;
+  }
   try {
     let perm = await invoke('plugin:barcode-scanner|check_permissions');
     if (perm.camera !== 'granted') perm = await invoke('plugin:barcode-scanner|request_permissions');
     if (perm.camera !== 'granted') throw 'Нет разрешения на камеру';
-    const r = await invoke('plugin:barcode-scanner|scan', { windowed: false, formats: ['CODE_128', 'EAN_13'] });
+    const opts = { windowed: false, formats: ['CODE_128', 'EAN_13'] };
+    const r = await invoke('plugin:barcode-scanner|scan', opts);
     $('#q').value = r.content;
     find(r.content);
   } catch (e) {

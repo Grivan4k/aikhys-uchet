@@ -13,25 +13,40 @@
 ## Документы
 
 - `docs/otchet` – отчет по практике (по этапам);
+- `docs/rukovodstvo_sistemnogo_programmista.md` – сборка, установка, подключение телефона, резервная копия;
 - `docs/uml` – диаграммы UML, схема переходов форм, состояния документа;
 - `docs/db` – модель и схема базы данных, ER-диаграммы;
 - `docs/mockups` – макеты форм;
-- `docs/tests` – тестовые наборы;
+- `docs/tests` – тестовые наборы, тест-кейсы и результаты тестирования;
 - `docs/idef0` – диаграммы IDEF0 (PNG и draw.io).
 
 ## Структура репозитория
 
 ```
-crates/core      ядро: база данных SQLite, правила предметной области, модульные тесты
+crates/core      ядро: правила, расчеты, документы, отчеты, база SQLite; модульные и сценарные тесты
+crates/server    команды интерфейса с проверкой ролей, HTTP-сервис для телефона, отладочный веб-сервер
 apps/desktop     настольное приложение (Tauri 2)
 apps/mobile      мобильное приложение для Android (Tauri 2)
-docs/            отчет, диаграммы IDEF0 и UML, ER-диаграммы, макеты, тестовые наборы
+tests/e2e        прогон тест-кейсов через интерфейс (Playwright)
+docs/            отчет, руководство, диаграммы, макеты, тесты
 ```
 
-## Сборка и тесты ядра
+## Тесты
 
 ```bash
-cargo test -p aikhys-core
+cargo test -p aikhys-core -p aikhys-server
 ```
 
-Нужен Rust stable (1.77 и новее). Библиотека SQLite собирается вместе с крейтом `rusqlite` (feature `bundled`), отдельно ставить ее не нужно.
+Нужен Rust stable. SQLite собирается вместе с крейтом `rusqlite` (feature `bundled`).
+
+## Запуск интерфейса без сборки приложения
+
+```bash
+cargo run -p aikhys-server --bin aikhys-devweb -- /tmp/demo.db apps/desktop/ui --demo
+```
+
+Интерфейс откроется по адресу http://127.0.0.1:8080, логины `admin` и `seller`, пароль `demo1234`.
+
+## Сборка приложений
+
+Настольное: `cd apps/desktop/src-tauri && cargo tauri build`. Мобильное для Android: `cd apps/mobile && cargo tauri android init`, затем `cargo tauri android build --apk`. Подробности и системные требования – в руководстве системного программиста.
