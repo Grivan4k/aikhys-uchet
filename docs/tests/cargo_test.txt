@@ -1,0 +1,80 @@
+
+running 19 tests
+test db::tests::foreign_keys_are_on ... ok
+test db::tests::item_statuses_are_seeded ... ok
+test db::tests::schema_creates_all_tables ... ok
+test masters::tests::create_and_find_master ... ok
+test masters::tests::new_contract_replaces_old ... ok
+test money::tests::grams_and_format ... ok
+test masters::tests::master_validation ... ok
+test money::tests::tn1_percent ... ok
+test money::tests::tn2_price ... ok
+test money::tests::tn3_commission ... ok
+test rules::tests::status_after_movements ... ok
+test rules::tests::tn4_sale_states ... ok
+test rules::tests::tn5_precious_without_uin ... ok
+test rules::tests::tn7_payout ... ok
+test rules::tests::tn8_returns ... ok
+test rules::tests::tn9_login_guard ... ok
+test validate::tests::tn5_uin_and_fineness ... ok
+test validate::tests::tn6_inn ... ok
+test validate::tests::tn9_password_and_misc ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 13 tests
+test demo_debts_match_manual_calculation ... ok
+test price_change_keeps_history ... ok
+test reports_on_demo_base ... ok
+test repeated_scan_adds_quantity ... ok
+test sale_is_atomic ... ok
+test tn4_sold_item_and_quantity_above_stock ... ok
+test tn5_uin_required_for_precious_metal ... ok
+test tn7_payout_limit ... ok
+test tn8_customer_return ... ok
+test tn8_master_return ... ok
+test unpost_sale_returns_item ... ok
+test tn9_login ... ok
+test write_off_compensates_master ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.99s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+test item_by_barcode_with_right_code ... ok
+test changing_methods_are_405 ... ok
+test unknown_barcode_is_404 ... ok
+test search_stock_and_day ... ok
+test wrong_or_missing_code_is_401 ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.24s
+
+
+running 3 tests
+test admin_is_created_only_once ... ok
+test seller_cannot_pay_out ... ok
+test five_wrong_passwords_lock_login ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.75s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
