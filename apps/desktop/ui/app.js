@@ -26,6 +26,9 @@ async function call(method, args, okText) {
   }
 }
 
+// Обработчик кнопки, внутри которого call() уже показал ошибку: исключение дальше не передается
+const act = (fn) => (e) => Promise.resolve(fn(e)).catch(() => {});
+
 function flash(text, error) {
   const box = $('#modal #flash') || $('#flash');
   if (!box) return;
@@ -88,10 +91,10 @@ function renderSetup() {
       <label for="s-login">Логин</label><input id="s-login"><label for="s-pass">Пароль</label><input id="s-pass" type="password"></div>
     <div id="flash" hidden></div>
     <div class="row-actions"><button class="primary" id="s-go">Создать</button></div></div></div>`;
-  $('#s-go').onclick = async () => {
+  $('#s-go').onclick = act(async () => {
     await call('setup.create_admin', { last_name: $('#s-last').value, first_name: $('#s-first').value, login: $('#s-login').value, password: $('#s-pass').value, role_id: 1 });
     renderLogin();
-  };
+  });
 }
 
 function renderLogin() {
@@ -282,7 +285,7 @@ async function pageIntake() {
   document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { d.lines.splice(+b.dataset.del, 1); if (!d.lines.length) d.lines.push(emptyLine()); d.sel = 0; pageIntake(); }));
   $('#add-line').onclick = () => { d.lines.push(emptyLine()); d.sel = d.lines.length - 1; pageIntake(); };
   $('#add-cat').onclick = addRefDialog;
-  $('#i-post').onclick = postIntake;
+  $('#i-post').onclick = act(postIntake);
   renderJewelry();
 }
 
@@ -341,13 +344,13 @@ function addRefDialog() {
     <label>Наименование</label><input id="r-n" maxlength="60"></div><div id="flash" hidden></div>
     <div class="row-actions"><button id="m-close">Отмена</button><button class="primary" id="r-ok">Добавить</button></div>`);
   $('#m-close').onclick = closeModal;
-  $('#r-ok').onclick = async () => {
+  $('#r-ok').onclick = act(async () => {
     const t = $('#r-t').value;
     await call('refs.add', { table: t, name: $('#r-n').value });
     delete S.refs[t];
     closeModal();
     PAGES[S.page]();
-  };
+  });
 }
 
 // ---------- Изделия ----------
@@ -455,13 +458,13 @@ async function masterCard(id) {
       <div class="bar" style="margin:10px 0 0;justify-content:flex-end"><button id="m-rep">Отчет комиссионера</button>${admin ? `<button class="primary" id="m-pay" ${x.debt_kop > 0 ? '' : 'disabled'}>Выплатить</button>` : ''}</div></div>` : ''}</div></div>
   <div class="bar" style="justify-content:flex-end"><button id="m-back">К списку</button>${admin && id ? `<button id="m-arch">${m.is_archived ? 'Вернуть из архива' : 'В архив'}</button>` : ''}${admin ? '<button class="primary" id="m-save">Сохранить</button>' : ''}</div>`;
   $('#m-back').onclick = pageMasters;
-  if ($('#m-save')) $('#m-save').onclick = async () => {
+  if ($('#m-save')) $('#m-save').onclick = act(async () => {
     const data = { last_name: $('#m-last').value, first_name: $('#m-first').value, middle_name: $('#m-mid').value, phone: $('#m-phone').value,
       inn: $('#m-inn').value, status_id: +$('#m-st').value, payout_method_id: +$('#m-pm').value, note: $('#m-note').value };
     const nid = await call('masters.save', { id, data }, 'Сохранено');
     masterCard(nid);
-  };
-  if ($('#m-arch')) $('#m-arch').onclick = async () => { await call('masters.archive', { id, archived: !m.is_archived }); pageMasters(); };
+  });
+  if ($('#m-arch')) $('#m-arch').onclick = act(async () => { await call('masters.archive', { id, archived: !m.is_archived }); pageMasters(); });
   if ($('#c-new')) $('#c-new').onclick = () => {
     modal(`<h2>Новый договор комиссии</h2><div class="form"><label>Номер</label><input id="c-num"><label>Дата</label><input id="c-date" type="date" value="${today()}">
       <label>Вознаграждение, %</label><input id="c-pct"></div><div id="flash" hidden style="margin-top:10px"></div>
@@ -480,7 +483,7 @@ function commissionDialog(id) {
   modal(`<h2>Отчет комиссионера</h2><div class="form"><label>С</label><input id="r-from" type="date" value="${monthStart()}"><label>По</label><input id="r-to" type="date" value="${today()}"></div>
     <div class="row-actions"><button id="m-close">Отмена</button><button class="primary" id="r-ok">Сформировать и напечатать</button></div>`);
   $('#m-close').onclick = closeModal;
-  $('#r-ok').onclick = async () => {
+  $('#r-ok').onclick = act(async () => {
     const r = await call('reports.commission', { master_id: id, from: $('#r-from').value, to: $('#r-to').value });
     closeModal();
     printHtml(`<h3>Отчет комиссионера за период с ${ru(r.from)} по ${ru(r.to)}</h3><p>Комиссионер: магазин «Ай Хыс». Комитент: ${esc(r.master)}</p>
@@ -489,7 +492,7 @@ function commissionDialog(id) {
       ${r.lines.map((l) => `<tr><td>${ru(l.date)}</td><td>${esc(l.document)}</td><td>${esc(l.inventory_no)}</td><td>${esc(l.name)}</td><td>${l.quantity}</td><td>${l.price}</td><td>${l.sum}</td><td>${l.commission}</td><td>${l.master_amount}</td></tr>`).join('')}</table>
       <p>Выручка: ${r.revenue} руб. Вознаграждение комиссионера: ${r.commission} руб. Начислено комитенту: ${r.accrued} руб. Выплачено: ${r.paid} руб.</p>
       <p><b>Задолженность на конец периода: ${r.debt_end} руб.</b></p><p>Комиссионер: ____________ &nbsp; Комитент: ____________</p>`);
-  };
+  });
 }
 
 async function payoutDialog(masterId, name, debt, after) {
@@ -550,13 +553,13 @@ async function pageJournal() {
     ${admin ? `<td>${r.posted ? `<button data-unpost="${r.kind}:${r.id}">Отменить проведение</button>` : ''}</td>` : ''}</tr>`).join('') || '<tr><td colspan="6" class="muted">Документов нет</td></tr>'}</tbody></table>
   <p class="hint">Двойной щелчок по продаже открывает ее состав и возврат от покупателя, по приему – повторную печать квитанции.</p>`;
   $('#j-go').onclick = () => { S.journal = { kind: $('#j-kind').value, from: $('#j-from').value, to: $('#j-to').value }; pageJournal(); };
-  document.querySelectorAll('[data-unpost]').forEach((b) => (b.onclick = async (e) => {
+  document.querySelectorAll('[data-unpost]').forEach((b) => (b.onclick = act(async (e) => {
     e.stopPropagation();
     const [kind, id] = b.dataset.unpost.split(':');
     if (!confirm('Отменить проведение документа? Остатки и расчеты будут пересчитаны.')) return;
     await call('docs.unpost', { kind, id: +id }, 'Проведение отменено');
     pageJournal();
-  }));
+  })));
   document.querySelectorAll('tr.click').forEach((tr) => (tr.ondblclick = () => openDoc(tr.dataset.kind, +tr.dataset.id)));
 }
 
@@ -613,7 +616,7 @@ async function pageUsers() {
   <tbody>${list.map((u) => `<tr><td>${esc(u.login)}</td><td>${esc(u.last_name)} ${esc(u.first_name)}</td><td>${esc(u.role)}</td><td>${u.is_active ? 'да' : 'нет'}</td>
     <td><button data-act="${u.id}:${u.is_active ? 0 : 1}">${u.is_active ? 'Отключить' : 'Включить'}</button> <button data-pw="${u.id}">Сменить пароль</button></td></tr>`).join('')}</tbody></table>
   <div class="bar" style="margin-top:12px"><button class="primary" id="u-new">Новый пользователь</button></div>`;
-  document.querySelectorAll('[data-act]').forEach((b) => (b.onclick = async () => { const [id, a] = b.dataset.act.split(':'); await call('users.set_active', { id: +id, active: a === '1' }); pageUsers(); }));
+  document.querySelectorAll('[data-act]').forEach((b) => (b.onclick = act(async () => { const [id, a] = b.dataset.act.split(':'); await call('users.set_active', { id: +id, active: a === '1' }); pageUsers(); })));
   document.querySelectorAll('[data-pw]').forEach((b) => (b.onclick = () => {
     modal(`<h2>Новый пароль</h2><div class="form"><label>Пароль</label><input id="u-pw" type="password"></div><div id="flash" hidden style="margin-top:10px"></div>
       <div class="row-actions"><button id="m-close">Отмена</button><button class="primary" id="u-ok">Сохранить</button></div>`);
@@ -639,11 +642,11 @@ async function pageBackup() {
     <div class="form"><label for="b-dir">Папка</label><input id="b-dir" value="${esc(dir)}" placeholder="например, D:\\Копии или /home/user/копии"></div>
     <p class="hint">Для восстановления закройте программу и замените файл базы копией (см. руководство системного программиста).</p>
     <div class="row-actions"><button class="primary" id="b-go">Создать копию</button></div></div>`;
-  $('#b-go').onclick = async () => {
+  $('#b-go').onclick = act(async () => {
     try { localStorage.setItem('backupDir', $('#b-dir').value); } catch (e) { /* хранилище может быть недоступно */ }
     const p = await call('backup.create', { dir: $('#b-dir').value });
     flash('Копия создана: ' + p);
-  };
+  });
 }
 
 async function pageMobile() {
@@ -654,7 +657,7 @@ async function pageMobile() {
     <span class="muted">Код</span><b>${esc(m.code)}</b></div>
     <p class="hint">С телефона можно только смотреть данные: изделия, остатки, продажи за день.</p>
     ${S.user.role_id === 1 ? '<div class="row-actions"><button id="mc-new">Сменить код</button></div>' : ''}</div>`;
-  if ($('#mc-new')) $('#mc-new').onclick = async () => { await call('mobile.new_code', {}, 'Код изменен, на телефоне нужно ввести новый'); pageMobile(); };
+  if ($('#mc-new')) $('#mc-new').onclick = act(async () => { await call('mobile.new_code', {}, 'Код изменен, на телефоне нужно ввести новый'); pageMobile(); });
 }
 
 const PAGES = { sale: pageSale, intake: pageIntake, items: pageItems, journal: pageJournal, masters: pageMasters, refs: pageRefs,
