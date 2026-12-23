@@ -1,0 +1,30 @@
+:root{--bg:#f3f0ea;--panel:#fff;--ink:#1f1b18;--muted:#6b625a;--line:#d3cbc0;--accent:#9a3b1e;--side:#2a2420;--side-ink:#e9e2d8;--side-soft:#b8ad9f;--err:#a3261b;--err-bg:#fbeceb;--err-line:#e3a59f;--ok:#2f6b3a;--ok-bg:#eef6ef;--ok-line:#a9cbb0;--head:#ebe5dc}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,"Roboto","Liberation Sans",sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--side);color:var(--side-ink);padding:12px 14px;font-weight:600;display:flex;justify-content:space-between;position:sticky;top:0}
+header .status{color:var(--side-soft);font-weight:400}
+main{padding:12px 14px 80px}
+h2{font-size:17px;margin:4px 0 10px}
+button,input{font:inherit}
+button{padding:10px 14px;border:1px solid var(--line);background:var(--panel);border-radius:2px;color:var(--ink)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.big{display:block;width:100%;padding:12px;font-size:16px;margin-bottom:10px}
+input{padding:10px;border:1px solid var(--line);border-radius:2px;background:var(--panel);width:100%}
+.card{background:var(--panel);border:1px solid var(--line);padding:10px 12px;margin-bottom:10px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:4px 8px}
+.kv span:nth-child(odd){color:var(--muted)}
+.price{font-size:24px;font-weight:700;margin:4px 0}
+.muted{color:var(--muted)}
+.hint{font-size:13px;color:var(--muted)}
+.msg{border:1px solid var(--err-line);background:var(--err-bg);color:var(--err);padding:9px 10px;margin-bottom:10px}
+.tag{display:inline-block;padding:1px 6px;border:1px solid var(--line);font-size:13px}
+.tag.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok)}
+table{border-collapse:collapse;width:100%;background:var(--panel)}
+th,td{border:1px solid var(--line);padding:6px 7px;text-align:left}
+th{background:var(--head);font-size:14px}
+td.n,th.n{text-align:right;white-space:nowrap}
+.form{display:grid;grid-template-columns:80px 1fr;gap:8px;align-items:center}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line)}
+nav a{text-align:center;padding:14px 4px;color:var(--muted);text-decoration:none;font-size:14px}
+nav a.on{color:var(--accent);font-weight:600}
+[hidden]{display:none!important}
