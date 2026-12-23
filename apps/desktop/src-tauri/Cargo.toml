@@ -1,0 +1,16 @@
+[package]
+name = "aikhys-desktop"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Ай Хыс – учет комиссионной торговли (настольное приложение)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aikhys-core = { path = "../../../crates/core" }
+aikhys-server = { path = "../../../crates/server" }
+tauri = { version = "2", features = [] }
+serde_json = "1"

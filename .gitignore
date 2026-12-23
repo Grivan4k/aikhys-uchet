@@ -7,3 +7,5 @@
 .idea/
 .vscode/
 gen/android/app/build/
+apps/desktop/src-tauri/gen/schemas/
+apps/mobile/src-tauri/gen/schemas/
