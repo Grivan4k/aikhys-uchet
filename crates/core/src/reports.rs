@@ -196,7 +196,39 @@ pub fn stock(conn: &Connection) -> Result<Vec<StockRow>> {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct StockMasterRow {
+    pub master_id: i64,
+    pub master: String,
+    pub items: i64,
+    pub pieces: i64,
+    pub sum: String,
+}
+
+/// Остатки по мастерам (ФТ-13)
+pub fn stock_by_master(conn: &Connection) -> Result<Vec<StockMasterRow>> {
+    let mut st = conn.prepare(&format!(
+        "SELECT ms.id, ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '. ' || COALESCE(substr(ms.middle_name, 1, 1) || '.', ''),
+                COUNT(*), SUM(a), SUM(a * price_kop) FROM
+           (SELECT ct.master_id, i.price_kop, {AVAIL_SQL} AS a FROM item i JOIN intake ik ON ik.id = i.intake_id
+              JOIN contract ct ON ct.id = ik.contract_id WHERE ik.is_posted = 1) t
+         JOIN master ms ON ms.id = t.master_id WHERE a > 0 GROUP BY ms.id ORDER BY ms.last_name, ms.first_name"
+    ))?;
+    let rows = st.query_map([], |r| {
+        Ok(StockMasterRow {
+            master_id: r.get(0)?,
+            master: r.get(1)?,
+            items: r.get(2)?,
+            pieces: r.get(3)?,
+            sum: format_rub(r.get(4)?),
+        })
+    })?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct DaySaleRow {
+    /// дата продажи ГГГГ-ММ-ДД
+    pub day: String,
     pub time: String,
     pub number: String,
     pub item: String,
@@ -207,6 +239,8 @@ pub struct DaySaleRow {
 #[derive(Debug, Clone, Serialize)]
 pub struct DaySales {
     pub date: String,
+    /// конец периода; для продаж за день совпадает с date
+    pub to: String,
     pub checks: i64,
     pub total_kop: i64,
     pub cash_kop: i64,
@@ -216,13 +250,19 @@ pub struct DaySales {
 
 /// Продажи за день (ФТ-20)
 pub fn day_sales(conn: &Connection, date: &str) -> Result<DaySales> {
+    sales(conn, date, date)
+}
+
+/// Продажи за период (ФТ-13)
+pub fn sales(conn: &Connection, from: &str, to: &str) -> Result<DaySales> {
     let mut st = conn.prepare(
-        "SELECT substr(s.doc_date, 12, 5), s.number, i.name, sl.quantity, sl.price_kop * sl.quantity, s.payment_method_id
+        "SELECT substr(s.doc_date, 1, 10), substr(s.doc_date, 12, 5), s.number, i.name, sl.quantity, sl.price_kop * sl.quantity, s.payment_method_id
          FROM sale s JOIN sale_line sl ON sl.sale_id = s.id JOIN item i ON i.id = sl.item_id
-         WHERE s.is_posted = 1 AND substr(s.doc_date, 1, 10) = ?1 ORDER BY s.doc_date DESC, sl.line_no",
+         WHERE s.is_posted = 1 AND substr(s.doc_date, 1, 10) BETWEEN ?1 AND ?2 ORDER BY s.doc_date DESC, sl.line_no",
     )?;
     let mut d = DaySales {
-        date: date.into(),
+        date: from.into(),
+        to: to.into(),
         checks: 0,
         total_kop: 0,
         cash_kop: 0,
@@ -230,18 +270,19 @@ pub fn day_sales(conn: &Connection, date: &str) -> Result<DaySales> {
         rows: vec![],
     };
     let mut seen = std::collections::HashSet::new();
-    let rows = st.query_map([date], |r| {
+    let rows = st.query_map([from, to], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
             r.get::<_, String>(2)?,
-            r.get::<_, i64>(3)?,
+            r.get::<_, String>(3)?,
             r.get::<_, i64>(4)?,
             r.get::<_, i64>(5)?,
+            r.get::<_, i64>(6)?,
         ))
     })?;
     for row in rows {
-        let (time, number, item, qty, sum, pm) = row?;
+        let (day, time, number, item, qty, sum, pm) = row?;
         if seen.insert(number.clone()) {
             d.checks += 1;
         }
@@ -252,6 +293,7 @@ pub fn day_sales(conn: &Connection, date: &str) -> Result<DaySales> {
             d.card_kop += sum
         }
         d.rows.push(DaySaleRow {
+            day,
             time,
             number,
             item,

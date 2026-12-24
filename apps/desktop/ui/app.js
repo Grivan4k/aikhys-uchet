@@ -726,13 +726,21 @@ async function openDoc(kind, id, posted, tr) {
 
 // ---------- Отчеты ----------
 async function pageReports() {
-  const [stock, day] = await Promise.all([api('reports.stock'), api('reports.day')]);
+  const p = S.salesPeriod || (S.salesPeriod = { from: today(), to: today() });
+  const [stock, byMaster, sales] = await Promise.all([api('reports.stock'), api('reports.stock_masters'), api('reports.sales', p)]);
+  const period = p.from === p.to ? ru(p.from) : `${ru(p.from)} – ${ru(p.to)}`;
   $('#page').innerHTML = `<h1>Отчеты</h1><div class="grid2">
-  <div class="panel"><h2>Остатки по категориям</h2><table class="mini"><tr><th>Категория</th><th class="n">Позиций</th><th class="n">Штук</th><th class="n">На сумму, ₽</th></tr>
-    ${stock.map((s) => `<tr><td>${esc(s.category)}</td><td class="n">${s.items}</td><td class="n">${s.pieces}</td><td class="n">${s.sum}</td></tr>`).join('')}</table></div>
-  <div class="panel"><h2>Продажи за ${ru(day.date)}</h2><p>Чеков: ${day.checks}, выручка ${rub(day.total_kop)} ₽ (наличные ${rub(day.cash_kop)}, карта ${rub(day.card_kop)})</p>
-    <table class="mini"><tr><th>Время</th><th>Документ</th><th>Изделие</th><th class="n">Кол.</th><th class="n">Сумма, ₽</th></tr>
-    ${day.rows.map((r) => `<tr><td>${r.time}</td><td>${esc(r.number)}</td><td>${esc(r.item)}</td><td class="n">${r.quantity}</td><td class="n">${rub(r.sum_kop)}</td></tr>`).join('')}</table></div></div>`;
+  <div><div class="panel"><h2>Остатки по категориям</h2><table class="mini"><tr><th>Категория</th><th class="n">Позиций</th><th class="n">Штук</th><th class="n">На сумму, ₽</th></tr>
+    ${stock.map((r) => `<tr><td>${esc(r.category)}</td><td class="n">${r.items}</td><td class="n">${r.pieces}</td><td class="n">${r.sum}</td></tr>`).join('')}</table></div>
+  <div class="panel"><h2>Остатки по мастерам</h2><table class="mini"><tr><th>Мастер</th><th class="n">Позиций</th><th class="n">Штук</th><th class="n">На сумму, ₽</th></tr>
+    ${byMaster.map((r) => `<tr><td>${esc(r.master)}</td><td class="n">${r.items}</td><td class="n">${r.pieces}</td><td class="n">${r.sum}</td></tr>`).join('')}</table></div></div>
+  <div class="panel" id="sales-panel"><h2>Продажи за ${period}</h2>
+    <div class="bar"><input id="s-from" type="date" value="${p.from}">–<input id="s-to" type="date" value="${p.to}"><button id="s-go">Показать</button><button id="s-print">Печать</button></div>
+    <p>Чеков: ${sales.checks}, выручка ${rub(sales.total_kop)} ₽ (наличные ${rub(sales.cash_kop)}, карта ${rub(sales.card_kop)})</p>
+    <table class="mini"><tr><th>Дата</th><th>Время</th><th>Документ</th><th>Изделие</th><th class="n">Кол.</th><th class="n">Сумма, ₽</th></tr>
+    ${sales.rows.map((r) => `<tr><td>${ru(r.day)}</td><td>${r.time}</td><td>${esc(r.number)}</td><td>${esc(r.item)}</td><td class="n">${r.quantity}</td><td class="n">${rub(r.sum_kop)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Продаж нет</td></tr>'}</table></div></div>`;
+  $('#s-go').onclick = () => { S.salesPeriod = { from: $('#s-from').value, to: $('#s-to').value }; pageReports(); };
+  $('#s-print').onclick = () => printHtml(`<h3>Продажи за ${period}</h3>` + $('#sales-panel p').outerHTML + $('#sales-panel table').outerHTML);
 }
 
 // ---------- Справочники ----------

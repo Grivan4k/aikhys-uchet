@@ -346,6 +346,11 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
         "reports.reminders" => ok(reports::reminders(&conn, &today())?),
         "reports.day" => ok(reports::day_sales(&conn, &today())?),
         "reports.stock" => ok(reports::stock(&conn)?),
+        "reports.stock_masters" => ok(reports::stock_by_master(&conn)?),
+        "reports.sales" => {
+            let p: Period = arg(a)?;
+            ok(reports::sales(&conn, &p.from, &p.to)?)
+        }
         "reports.debts" => {
             let p: Period = arg(a)?;
             ok(reports::debts(&conn, &p.from, &p.to)?)

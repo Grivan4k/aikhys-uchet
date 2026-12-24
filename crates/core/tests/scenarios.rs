@@ -307,3 +307,34 @@ fn tn9_login() {
         "последний администратор"
     );
 }
+
+#[test]
+fn sales_for_period_and_stock_by_master() {
+    let c = base();
+    // декабрь: 05.12 шапка 2600, 12.12 магниты 6 × 180 и брелоки 4 × 250, сегодня магниты 2 × 180, сумка 3200 и подвеска 4750
+    let dec = reports::sales(&c, "2026-12-01", TODAY).unwrap();
+    assert_eq!(dec.checks, 4);
+    assert_eq!(
+        dec.total_kop,
+        260_000 + 108_000 + 100_000 + 36_000 + 320_000 + 475_000
+    );
+    let mid = reports::sales(&c, "2026-12-10", "2026-12-15").unwrap();
+    assert_eq!((mid.checks, mid.total_kop), (1, 208_000));
+    assert_eq!(reports::day_sales(&c, TODAY).unwrap().checks, 2);
+    let by_master = reports::stock_by_master(&c).unwrap();
+    let kyz = by_master
+        .iter()
+        .find(|r| r.master.starts_with("Кызласова"))
+        .unwrap();
+    // у Кызласовой в продаже только тапочки: 2 пары по 1900
+    assert_eq!(
+        (kyz.items, kyz.pieces, kyz.sum.as_str()),
+        (1, 2, "3 800,00")
+    );
+    let total: i64 = by_master.iter().map(|r| r.pieces).sum();
+    let by_cat: i64 = reports::stock(&c).unwrap().iter().map(|r| r.pieces).sum();
+    assert_eq!(
+        total, by_cat,
+        "остатки по мастерам и по категориям сходятся"
+    );
+}
