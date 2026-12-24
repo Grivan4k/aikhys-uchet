@@ -235,6 +235,7 @@ async def main():
             b1 = await pg.evaluate(debt_js, "Боргоякова")
             await open_page(pg, "journal")
             await pg.select_option("#j-kind", "sale")
+            await pg.fill("#j-from", "2026-12-01")
             await pg.click("#j-go")
             await pg.wait_for_timeout(500)
             await pg.dblclick("#page tr.click:has-text('П-000002')")
@@ -294,6 +295,7 @@ async def main():
             await pg.click("#page tr.click >> nth=0")
             await pg.wait_for_timeout(500)
             await pg.click("#m-rep")
+            await pg.fill("#r-from", "2026-12-01")
             await pg.click("#r-ok")
             await pg.wait_for_timeout(700)
             rep = await pg.inner_text("#print")
@@ -305,6 +307,7 @@ async def main():
             # ТК-16 отмена проведения продажи
             await open_page(pg, "journal")
             await pg.select_option("#j-kind", "sale")
+            await pg.fill("#j-from", "2026-12-01")
             await pg.click("#j-go")
             await pg.wait_for_timeout(500)
             await pg.click("#page tr.click:has-text('П-000006') [data-unpost]")
