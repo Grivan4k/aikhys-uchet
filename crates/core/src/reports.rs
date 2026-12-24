@@ -107,6 +107,10 @@ pub fn commission_report(
          FROM customer_return_line rl JOIN customer_return r ON r.id = rl.return_id JOIN sale_line sl ON sl.id = rl.sale_line_id
          JOIN item i ON i.id = sl.item_id JOIN intake ik ON ik.id = i.intake_id JOIN contract ct ON ct.id = ik.contract_id
          WHERE r.is_posted = 1 AND ct.master_id = ?1 AND r.doc_date BETWEEN ?2 AND ?3
+         UNION ALL
+         SELECT w.doc_date, w.number, i.inventory_no, i.name || ' (списание, возмещение мастеру)', w.quantity, i.price_kop, 0
+         FROM write_off w JOIN item i ON i.id = w.item_id JOIN intake ik ON ik.id = i.intake_id JOIN contract ct ON ct.id = ik.contract_id
+         WHERE w.is_posted = 1 AND ct.master_id = ?1 AND w.doc_date BETWEEN ?2 AND ?3
          ORDER BY 1, 2",
     )?;
     let rows = st.query_map(params![master_id, from, to], |r| {

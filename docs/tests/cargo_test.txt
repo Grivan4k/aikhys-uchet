@@ -23,12 +23,25 @@ test masters::tests::new_contract_replaces_old ... ok
 test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
 
-running 13 tests
-test price_change_keeps_history ... ok
+running 7 tests
+test journal_filter_by_master ... ok
+test intake_draft_is_edited_and_posted ... ok
+test only_unposted_documents_are_deleted ... ok
+test repost_after_unpost_checks_rules_again ... ok
+test repost_payout_respects_debt ... ok
+test restore_from_backup ... ok
+test sale_draft_keeps_stock_and_posts_under_same_number ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.37s
+
+
+running 14 tests
 test demo_debts_match_manual_calculation ... ok
-test reports_on_demo_base ... ok
+test price_change_keeps_history ... ok
 test repeated_scan_adds_quantity ... ok
+test reports_on_demo_base ... ok
 test sale_is_atomic ... ok
+test sales_for_period_and_stock_by_master ... ok
 test tn4_sold_item_and_quantity_above_stock ... ok
 test tn5_uin_required_for_precious_metal ... ok
 test tn7_payout_limit ... ok
@@ -38,7 +51,7 @@ test unpost_sale_returns_item ... ok
 test tn9_login ... ok
 test write_off_compensates_master ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.83s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.68s
 
 
 running 0 tests
@@ -54,19 +67,20 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 5 tests
 test item_by_barcode_with_right_code ... ok
 test changing_methods_are_405 ... ok
-test search_stock_and_day ... ok
 test unknown_barcode_is_404 ... ok
+test search_stock_and_day ... ok
 test wrong_or_missing_code_is_401 ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.22s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.39s
 
 
-running 3 tests
+running 4 tests
 test admin_is_created_only_once ... ok
 test seller_cannot_pay_out ... ok
 test five_wrong_passwords_lock_login ... ok
+test seller_keeps_drafts_but_not_admin_documents ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.32s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.97s
 
 
 running 0 tests
