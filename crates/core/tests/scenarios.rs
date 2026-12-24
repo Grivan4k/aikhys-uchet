@@ -218,7 +218,11 @@ fn write_off_compensates_master() {
     );
     // в отчете комиссионера списание видно отдельными строками, сумма строк равна начисленному
     let r = reports::commission_report(&c, 1, "2026-12-01", TODAY).unwrap();
-    let wo: Vec<_> = r.lines.iter().filter(|l| l.name.contains("списание")).collect();
+    let wo: Vec<_> = r
+        .lines
+        .iter()
+        .filter(|l| l.name.contains("списание"))
+        .collect();
     assert_eq!(wo.len(), 2);
     assert_eq!(wo[0].master_amount, "1 900,00");
     let kop = |t: &str| aikhys_core::money::parse_rub(t).unwrap();

@@ -1,4 +1,4 @@
-"""Прогон тест-кейсов ТК-01 – ТК-26 через интерфейс настольного и мобильного приложений.
+"""Прогон тест-кейсов ТК-01 – ТК-22 через интерфейс настольного и мобильного приложений.
 
 Запуск (из корня репозитория):
     cargo build -p aikhys-server --bin aikhys-devweb
@@ -384,7 +384,7 @@ async def main():
             stock = await mob.inner_text("#main")
             record("ТК-21", f"Чеков за день на телефоне {checks_m}, в настольной программе {checks_pc}; остатки по категориям показаны",
                    checks_m == checks_pc and "Украшения" in stock)
-            # ТК-26 отчеты: остатки по мастерам и продажи за период
+            # ТК-22 отчеты: остатки по мастерам и продажи за период
             await open_page(pg, "journal")
             await pg.select_option("#j-kind", "sale")
             await pg.fill("#j-from", "2026-12-01")
@@ -400,11 +400,11 @@ async def main():
             pieces = await pg.evaluate("""() => [...document.querySelectorAll('#page .panel')].slice(0, 2)
                 .map(p => [...p.querySelectorAll('tr')].slice(1).reduce((a, tr) => a + +tr.cells[2].innerText, 0))""")
             await pg.screenshot(path=f"{SHOTS}/tk26.png")
-            record("ТК-26", f"Продажи с 01.12.2026: чеков {checks_period}, проведенных продаж в журнале {posted_sales}; "
+            record("ТК-22", f"Продажи с 01.12.2026: чеков {checks_period}, проведенных продаж в журнале {posted_sales}; "
                    f"штук в остатках по категориям {pieces[0]}, по мастерам {pieces[1]}",
                    checks_period == posted_sales and pieces[0] == pieces[1] and pieces[0] > 0)
 
-            # ТК-22 вопрос «Сохранить изменения?» и запись продажи без проведения
+            # ТК-23 вопрос «Сохранить изменения?» и запись продажи без проведения
             await open_page(pg, "sale")
             await scan(pg, "8")
             await pg.click(".side a[data-page=items]")
@@ -423,10 +423,10 @@ async def main():
             await pg.click("#f-go")
             await pg.wait_for_timeout(400)
             st8 = await pg.inner_text("#page tbody")
-            record("ТК-22", f"Вопрос «Сохранить изменения?»; «Отмена» – строка осталась в форме; «Да»: «{saved}»; браслет по-прежнему в продаже",
+            record("ТК-23", f"Вопрос «Сохранить изменения?»; «Отмена» – строка осталась в форме; «Да»: «{saved}»; браслет по-прежнему в продаже",
                    "Сохранить изменения?" in q and stayed and saved == "Продажа П-000007 записана без проведения" and "В продаже" in st8)
 
-            # ТК-23 журнал с отбором по мастеру, открытие черновика и проведение под тем же номером
+            # ТК-24 журнал с отбором по мастеру, открытие черновика и проведение под тем же номером
             await open_page(pg, "journal")
             await pg.select_option("#j-kind", "")
             await pg.fill("#j-from", "2026-12-01")
@@ -442,10 +442,10 @@ async def main():
             await pg.keyboard.press("F9")
             await pg.wait_for_timeout(700)
             posted7 = await flash(pg)
-            record("ТК-23", f"В журнале только документы Боргояковой; черновик открыт в форме («{tag}»); F9: «{posted7}»",
+            record("ТК-24", f"В журнале только документы Боргояковой; черновик открыт в форме («{tag}»); F9: «{posted7}»",
                    only_borg and tag == "черновик П-000007" and posted7.startswith("Продажа П-000007 проведена"))
 
-            # ТК-24 повторное проведение и удаление непроведенного документа
+            # ТК-25 повторное проведение и удаление непроведенного документа
             await open_page(pg, "journal")
             await pg.select_option("#j-master", "")
             await pg.select_option("#j-kind", "sale")
@@ -462,10 +462,10 @@ async def main():
             await pg.wait_for_timeout(600)
             dl = await flash(pg)
             gone = "П-000007" not in await pg.inner_text("#page tbody")
-            record("ТК-24", f"«Провести»: «{rp}»; после повторной отмены «Удалить»: «{dl}», документа в журнале нет",
+            record("ТК-25", f"«Провести»: «{rp}»; после повторной отмены «Удалить»: «{dl}», документа в журнале нет",
                    rp == "Документ проведен" and dl == "Документ удален" and gone)
 
-            # ТК-25 восстановление из резервной копии ТК-17
+            # ТК-26 восстановление из резервной копии ТК-17
             await open_page(pg, "backup")
             await pg.fill("#b-file", path)
             await pg.click("#b-restore")
@@ -479,7 +479,7 @@ async def main():
             await pg.wait_for_timeout(500)
             jt2 = await pg.inner_text("#page tbody")
             n_live2 = sqlite3.connect(db).execute("select count(*) from item").fetchone()[0]
-            record("ТК-25", f"«{rs.split('.')[0]}», нужен повторный вход; изделий в базе {n_live2}, документов ТК-22 – ТК-24 нет",
+            record("ТК-26", f"«{rs.split('.')[0]}», нужен повторный вход; изделий в базе {n_live2}, документов ТК-23 – ТК-25 нет",
                    rs.startswith("База восстановлена") and on_login and n_live2 == n_copy and "П-000007" not in jt2)
             record("ТК-JS", f"Ошибок JavaScript в интерфейсе: {len(page_errors)}" + ("; " + " | ".join(page_errors) if page_errors else ""), not page_errors)
             await b.close()
