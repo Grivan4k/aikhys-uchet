@@ -16,7 +16,7 @@ pub const AVAIL_SQL: &str = "(i.quantity
               WHERE m.is_posted = 1 AND ml.item_id = i.id), 0)
   - COALESCE((SELECT SUM(w.quantity) FROM write_off w WHERE w.is_posted = 1 AND w.item_id = i.id), 0))";
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PreciousIn {
     pub metal_id: i64,
     pub fineness: i64,
@@ -25,14 +25,14 @@ pub struct PreciousIn {
     pub uin: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct InsertIn {
     pub insert_kind_id: i64,
     pub quantity: i64,
     pub weight: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct JewelryIn {
     pub kind_id: i64,
     pub size: Option<String>,
@@ -41,7 +41,7 @@ pub struct JewelryIn {
     pub inserts: Vec<InsertIn>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct IntakeLineIn {
     pub name: String,
     pub category_id: i64,
@@ -52,7 +52,7 @@ pub struct IntakeLineIn {
     pub jewelry: Option<JewelryIn>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct IntakeIn {
     pub contract_id: i64,
     pub doc_date: String,
@@ -101,7 +101,12 @@ pub fn create_intake(conn: &mut Connection, user_id: i64, d: &IntakeIn) -> Resul
     Ok(id)
 }
 
-fn insert_line(tx: &Transaction, intake_id: i64, line_no: i64, l: &IntakeLineIn) -> Result<i64> {
+pub(crate) fn insert_line(
+    tx: &Transaction,
+    intake_id: i64,
+    line_no: i64,
+    l: &IntakeLineIn,
+) -> Result<i64> {
     let name = validate::required(&l.name, "Наименование", 100)?;
     let price = money::parse_price(&l.price)?;
     let qty = validate::quantity(l.quantity)?;
@@ -221,7 +226,8 @@ impl ItemCard {
 
 fn card_select() -> String {
     format!(
-        "SELECT i.id, i.inventory_no, i.name, c.name, mt.name, i.price_kop, i.quantity, {AVAIL_SQL}, i.status_id, st.name,
+        "SELECT i.id, i.inventory_no, i.name, c.name, mt.name, i.price_kop, i.quantity, {AVAIL_SQL}, i.status_id,
+            CASE WHEN ik.is_posted = 1 THEN st.name ELSE 'Прием не проведен' END,
             i.description, ms.id, ms.last_name, ms.first_name, ms.middle_name, ct.commission_bp, ik.number, ik.doc_date, ik.is_posted,
             jk.name, j.size, me.name, p.fineness, p.weight_mg, p.uin, p.item_id
          FROM item i
@@ -324,7 +330,7 @@ pub fn search(conn: &Connection, f: &ItemFilter, limit: i64) -> Result<Vec<ItemC
     let sql = format!(
         "{} WHERE (lower_ru(i.name) LIKE ?1 OR i.inventory_no LIKE ?1)
            AND (?2 IS NULL OR i.status_id = ?2) AND (?3 IS NULL OR ms.id = ?3) AND (?4 IS NULL OR i.category_id = ?4)
-           AND (?5 = 0 OR {AVAIL_SQL} > 0)
+           AND (?5 = 0 OR ({AVAIL_SQL} > 0 AND ik.is_posted = 1))
          ORDER BY i.id DESC LIMIT ?6",
         card_select()
     );

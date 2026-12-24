@@ -92,6 +92,14 @@ pub fn parse_grams(text: &str) -> Result<i64> {
     Ok(v)
 }
 
+/// Миллиграммы -> масса в граммах для поля ввода: 5200 -> «5,2»
+pub fn format_grams(mg: i64) -> String {
+    let t = format!("{}.{:03}", mg / 1000, mg % 1000);
+    t.trim_end_matches('0')
+        .trim_end_matches('.')
+        .replace('.', ",")
+}
+
 /// Вознаграждение магазина, формула (1): В = Ц * кол * p / 100.
 /// Округление до копейки, половина копейки округляется вверх.
 pub fn commission(price_kop: i64, qty: i64, bp: i64) -> i64 {
@@ -191,5 +199,8 @@ mod tests {
         assert_eq!(format_rub(100_000_000), "1 000 000,00");
         assert_eq!(format_percent(2500), "25");
         assert_eq!(format_percent(1250), "12,5");
+        assert_eq!(format_grams(5_200), "5,2");
+        assert_eq!(format_grams(1), "0,001");
+        assert_eq!(format_grams(7_000), "7");
     }
 }

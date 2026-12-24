@@ -8,7 +8,7 @@ use aikhys_core::docs::{
 use aikhys_core::items::{self, IntakeIn, ItemFilter};
 use aikhys_core::masters::{self, ContractIn, MasterIn};
 use aikhys_core::users::{self, User, UserIn};
-use aikhys_core::{db, money, refs, reports, AppError};
+use aikhys_core::{db, drafts, money, refs, reports, AppError};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -195,14 +195,28 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
             ok(masters::add_contract(&mut conn, &arg::<ContractIn>(a)?)?)
         }
         // ---------- прием и изделия ----------
-        "intake.post" => {
-            let mut d: IntakeIn = arg(a)?;
-            if d.doc_date.is_empty() {
-                d.doc_date = today();
+        "intake.post" | "intake.save" => {
+            // id – номер записанного черновика, если прием открыт из журнала
+            #[derive(Deserialize)]
+            struct D {
+                id: Option<i64>,
+                #[serde(flatten)]
+                doc: IntakeIn,
             }
-            let id = items::create_intake(&mut conn, uid, &d)?;
-            items::post_intake(&conn, id)?;
+            let mut d: D = arg(a)?;
+            if d.doc.doc_date.is_empty() {
+                d.doc.doc_date = today();
+            }
+            let id = drafts::save_intake(&mut conn, uid, &d.doc, d.id)?;
+            if method == "intake.post" {
+                items::post_intake(&conn, id)?;
+            }
             ok(intake_doc(&conn, id)?)
+        }
+        "intake.form" => {
+            let id = arg::<Id>(a)?.id;
+            let (master_id, d) = drafts::intake_form(&conn, id)?;
+            ok(json!({"id": id, "master_id": master_id, "doc": d}))
         }
         "intake.get" => ok(intake_doc(&conn, arg::<Id>(a)?.id)?),
         "items.search" => ok(items::search(&conn, &arg::<ItemFilter>(a)?, 500)?),
@@ -243,23 +257,38 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
             let l: SaleLineIn = arg(a)?;
             ok(docs::preview_line(&conn, l.item_id, l.quantity)?)
         }
-        "sale.post" => {
+        "sale.post" | "sale.save" => {
             #[derive(Deserialize)]
             struct S {
+                id: Option<i64>,
                 payment_method_id: i64,
                 lines: Vec<SaleLineIn>,
             }
             let s: S = arg(a)?;
-            let p = docs::post_sale(
-                &mut conn,
-                uid,
-                &SaleIn {
-                    payment_method_id: s.payment_method_id,
-                    doc_date: now(),
-                    lines: s.lines,
-                },
-            )?;
+            let doc = SaleIn {
+                payment_method_id: s.payment_method_id,
+                doc_date: now(),
+                lines: s.lines,
+            };
+            let p = if method == "sale.post" {
+                drafts::post_sale(&mut conn, uid, &doc, s.id)?
+            } else {
+                drafts::save_sale(&mut conn, uid, &doc, s.id)?
+            };
             ok(sale_doc(&conn, p.id)?)
+        }
+        "sale.form" => {
+            let id = arg::<Id>(a)?.id;
+            let pm: i64 = conn.query_row(
+                "SELECT payment_method_id FROM sale WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )?;
+            let lines: Vec<Value> = drafts::sale_lines(&conn, id)?
+                .into_iter()
+                .map(|(item_id, quantity)| json!({"item_id": item_id, "quantity": quantity}))
+                .collect();
+            ok(json!({"id": id, "payment_method_id": pm, "lines": lines}))
         }
         "sale.get" => ok(sale_doc(&conn, arg::<Id>(a)?.id)?),
         "returns.customer" => {
@@ -295,6 +324,24 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
             docs::unpost(&mut conn, &u.kind, u.id)?;
             ok(true)
         }
+        "docs.repost" | "docs.delete" => {
+            #[derive(Deserialize)]
+            struct U {
+                kind: String,
+                id: i64,
+            }
+            let u: U = arg(a)?;
+            // черновики продажи и приема ведет и продавец, остальные документы – администратор
+            if u.kind != "sale" && u.kind != "intake" {
+                admin()?;
+            }
+            if method == "docs.repost" {
+                drafts::repost(&mut conn, &u.kind, u.id)?;
+            } else {
+                drafts::delete(&mut conn, &u.kind, u.id)?;
+            }
+            ok(true)
+        }
         // ---------- отчеты ----------
         "reports.reminders" => ok(reports::reminders(&conn, &today())?),
         "reports.day" => ok(reports::day_sales(&conn, &today())?),
@@ -324,6 +371,7 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
                 kind: Option<String>,
                 from: String,
                 to: String,
+                master_id: Option<i64>,
             }
             let j: J = arg(a)?;
             ok(reports::journal(
@@ -331,6 +379,7 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
                 j.kind.as_deref().filter(|k| !k.is_empty()),
                 &j.from,
                 &j.to,
+                j.master_id,
             )?)
         }
         // ---------- сервис ----------
@@ -380,6 +429,31 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
             let path = std::path::Path::new(&b.dir).join(name);
             db::backup(&conn, &path.to_string_lossy())?;
             ok(path.to_string_lossy())
+        }
+        "backup.restore" => {
+            admin()?;
+            #[derive(Deserialize)]
+            struct B {
+                path: String,
+            }
+            let b: B = arg(a)?;
+            // перед восстановлением сохраняется копия текущей базы рядом с рабочим файлом
+            let dir = std::path::Path::new(&state.db_path)
+                .parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_default();
+            let safety = dir.join(format!(
+                "aikhys-before-restore-{}.db",
+                chrono::Local::now().format("%Y-%m-%d_%H-%M-%S")
+            ));
+            if std::path::Path::new(&b.path) == std::path::Path::new(&state.db_path) {
+                return Err(AppError::Validation("Выбран файл рабочей базы".into()));
+            }
+            db::backup(&conn, &safety.to_string_lossy())?;
+            db::restore(&mut conn, &b.path)?;
+            // в восстановленной базе могут быть другие пользователи – нужен повторный вход
+            *state.user.lock().unwrap() = None;
+            ok(json!({"safety_copy": safety.to_string_lossy()}))
         }
         "mobile.info" => ok(
             json!({"code": crate::mobile_code(&conn)?, "port": crate::mobile::PORT,

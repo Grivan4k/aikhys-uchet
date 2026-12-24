@@ -275,7 +275,7 @@ fn reports_on_demo_base() {
         ("2 440,00", "732,00", "1 000,00", "708,00")
     );
     assert_eq!(rep.debt_start, "0,00");
-    let j = reports::journal(&c, None, "2026-01-01", "2026-12-31").unwrap();
+    let j = reports::journal(&c, None, "2026-01-01", "2026-12-31", None).unwrap();
     assert_eq!(j.len(), 3 + 4 + 1);
     assert!(!reports::stock(&c).unwrap().is_empty());
 }

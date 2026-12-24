@@ -89,3 +89,35 @@ fn admin_is_created_only_once() {
     .unwrap();
     assert_eq!(me["role_id"], 1, "первый пользователь всегда администратор");
 }
+
+#[test]
+fn seller_keeps_drafts_but_not_admin_documents() {
+    let st = state();
+    rpc::call(
+        &st,
+        "auth.login",
+        json!({"login": "seller", "password": "demo1234"}),
+    )
+    .unwrap();
+    // продавец записывает продажу без проведения, открывает и удаляет ее
+    let d = rpc::call(
+        &st,
+        "sale.save",
+        json!({"payment_method_id": 1, "lines": [{"item_id": 8, "quantity": 1}]}),
+    )
+    .unwrap();
+    let id = d["id"].as_i64().unwrap();
+    assert_eq!(d["posted"], json!(false));
+    let f = rpc::call(&st, "sale.form", json!({"id": id})).unwrap();
+    assert_eq!(f["lines"][0]["item_id"], 8);
+    rpc::call(&st, "docs.delete", json!({"kind": "sale", "id": id})).unwrap();
+    // выплаты и восстановление базы – только администратор
+    assert_eq!(
+        rpc::call(&st, "docs.repost", json!({"kind": "payout", "id": 1})).unwrap_err(),
+        "Недостаточно прав"
+    );
+    assert_eq!(
+        rpc::call(&st, "backup.restore", json!({"path": "/tmp/x.db"})).unwrap_err(),
+        "Недостаточно прав"
+    );
+}

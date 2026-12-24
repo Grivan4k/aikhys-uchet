@@ -4,6 +4,7 @@
 pub mod db;
 pub mod demo;
 pub mod docs;
+pub mod drafts;
 pub mod error;
 pub mod items;
 pub mod masters;

@@ -274,7 +274,8 @@ pub struct Reminders {
 /// Напоминания для главного окна (ФТ-14)
 pub fn reminders(conn: &Connection, today: &str) -> Result<Reminders> {
     let without_uin: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM precious_info p JOIN item i ON i.id = p.item_id WHERE p.uin IS NULL AND i.status_id = 1",
+        "SELECT COUNT(*) FROM precious_info p JOIN item i ON i.id = p.item_id JOIN intake ik ON ik.id = i.intake_id
+         WHERE p.uin IS NULL AND i.status_id = 1 AND ik.is_posted = 1",
         [],
         |r| r.get(0),
     )?;
@@ -317,28 +318,42 @@ pub struct JournalRow {
     pub info: String,
 }
 
-/// Журнал документов с отбором по виду и периоду (ФТ-16)
+/// Журнал документов с отбором по виду, периоду и мастеру (ФТ-16).
+/// В продаже, возврате от покупателя и списании мастер определяется по изделиям документа.
 pub fn journal(
     conn: &Connection,
     kind: Option<&str>,
     from: &str,
     to: &str,
+    master_id: Option<i64>,
 ) -> Result<Vec<JournalRow>> {
-    let sql = "SELECT * FROM (
+    let sql = "SELECT k, kn, id, number, d, is_posted, info FROM (
       SELECT 'intake' k, 'Прием на комиссию' kn, ik.id, ik.number, ik.doc_date d, ik.is_posted,
-             ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '.' info
+             ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '.' info, ',' || ct.master_id || ',' mids
         FROM intake ik JOIN contract ct ON ct.id = ik.contract_id JOIN master ms ON ms.id = ct.master_id
       UNION ALL SELECT 'sale', 'Продажа', s.id, s.number, s.doc_date, s.is_posted,
-             (SELECT COUNT(*) FROM sale_line WHERE sale_id = s.id) || ' поз.' FROM sale s
-      UNION ALL SELECT 'customer_return', 'Возврат от покупателя', r.id, r.number, r.doc_date, r.is_posted, r.reason FROM customer_return r
+             (SELECT COUNT(*) FROM sale_line WHERE sale_id = s.id) || ' поз.',
+             (SELECT ',' || group_concat(DISTINCT ct.master_id) || ',' FROM sale_line sl JOIN item i ON i.id = sl.item_id
+                JOIN intake ik ON ik.id = i.intake_id JOIN contract ct ON ct.id = ik.contract_id WHERE sl.sale_id = s.id)
+        FROM sale s
+      UNION ALL SELECT 'customer_return', 'Возврат от покупателя', r.id, r.number, r.doc_date, r.is_posted, r.reason,
+             (SELECT ',' || group_concat(DISTINCT ct.master_id) || ',' FROM customer_return_line rl JOIN sale_line sl ON sl.id = rl.sale_line_id
+                JOIN item i ON i.id = sl.item_id JOIN intake ik ON ik.id = i.intake_id JOIN contract ct ON ct.id = ik.contract_id
+               WHERE rl.return_id = r.id)
+        FROM customer_return r
       UNION ALL SELECT 'master_return', 'Возврат мастеру', m.id, m.number, m.doc_date, m.is_posted,
-             ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '.' FROM master_return m JOIN master ms ON ms.id = m.master_id
-      UNION ALL SELECT 'write_off', 'Списание', w.id, w.number, w.doc_date, w.is_posted, w.reason FROM write_off w
+             ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '.', ',' || m.master_id || ','
+        FROM master_return m JOIN master ms ON ms.id = m.master_id
+      UNION ALL SELECT 'write_off', 'Списание', w.id, w.number, w.doc_date, w.is_posted, w.reason, ',' || ct.master_id || ','
+        FROM write_off w JOIN item i ON i.id = w.item_id JOIN intake ik ON ik.id = i.intake_id JOIN contract ct ON ct.id = ik.contract_id
       UNION ALL SELECT 'payout', 'Выплата мастеру', p.id, p.number, p.doc_date, p.is_posted,
-             ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '.' FROM payout p JOIN master ms ON ms.id = p.master_id
-    ) WHERE (?1 IS NULL OR k = ?1) AND substr(d, 1, 10) BETWEEN ?2 AND ?3 ORDER BY d DESC, number DESC";
+             ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '.', ',' || p.master_id || ','
+        FROM payout p JOIN master ms ON ms.id = p.master_id
+    ) WHERE (?1 IS NULL OR k = ?1) AND substr(d, 1, 10) BETWEEN ?2 AND ?3
+        AND (?4 IS NULL OR instr(COALESCE(mids, ''), ',' || ?4 || ',') > 0)
+      ORDER BY d DESC, number DESC";
     let mut st = conn.prepare(sql)?;
-    let rows = st.query_map(params![kind, from, to], |r| {
+    let rows = st.query_map(params![kind, from, to, master_id], |r| {
         Ok(JournalRow {
             kind: r.get(0)?,
             kind_name: r.get(1)?,
