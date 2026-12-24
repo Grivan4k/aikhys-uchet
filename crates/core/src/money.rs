@@ -7,7 +7,11 @@ pub const MAX_PRICE_KOP: i64 = 1_000_000_000;
 
 /// Разбор десятичного числа «1 234,56» в целое с заданным числом знаков после запятой.
 fn parse_fixed(text: &str, scale: u32, what: &str) -> Result<i64> {
-    let s: String = text.trim().chars().filter(|c| !c.is_whitespace() && *c != '\u{a0}').collect();
+    let s: String = text
+        .trim()
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '\u{a0}')
+        .collect();
     if s.is_empty() {
         return invalid(format!("Введите {what}"));
     }
@@ -35,8 +39,16 @@ fn parse_fixed(text: &str, scale: u32, what: &str) -> Result<i64> {
     while frac.len() < scale as usize {
         frac.push('0');
     }
-    let int_v: i64 = if int_part.is_empty() { 0 } else { int_part.parse().unwrap() };
-    let frac_v: i64 = if frac.is_empty() { 0 } else { frac.parse().unwrap() };
+    let int_v: i64 = if int_part.is_empty() {
+        0
+    } else {
+        int_part.parse().unwrap()
+    };
+    let frac_v: i64 = if frac.is_empty() {
+        0
+    } else {
+        frac.parse().unwrap()
+    };
     let v = int_v * 10_i64.pow(scale) + frac_v;
     Ok(if neg { -v } else { v })
 }
@@ -99,7 +111,7 @@ pub fn format_rub(kop: i64) -> String {
     let rub = (kop / 100).to_string();
     let mut grouped = String::new();
     for (i, ch) in rub.chars().enumerate() {
-        if i > 0 && (rub.len() - i) % 3 == 0 {
+        if i > 0 && (rub.len() - i).is_multiple_of(3) {
             grouped.push(' ');
         }
         grouped.push(ch);
@@ -111,7 +123,9 @@ pub fn format_percent(bp: i64) -> String {
     if bp % 100 == 0 {
         (bp / 100).to_string()
     } else {
-        format!("{},{:02}", bp / 100, bp % 100).trim_end_matches('0').to_string()
+        format!("{},{:02}", bp / 100, bp % 100)
+            .trim_end_matches('0')
+            .to_string()
     }
 }
 
@@ -159,7 +173,11 @@ mod tests {
         ];
         for (price, qty, bp, c, m) in cases {
             assert_eq!(commission(price, qty, bp), c, "В для {price} x{qty} {bp}");
-            assert_eq!(master_amount(price, qty, bp), m, "К для {price} x{qty} {bp}");
+            assert_eq!(
+                master_amount(price, qty, bp),
+                m,
+                "К для {price} x{qty} {bp}"
+            );
         }
     }
 

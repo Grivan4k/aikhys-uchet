@@ -23,7 +23,9 @@ pub fn optional(value: Option<&str>, field: &str, max: usize) -> Result<Option<S
 pub fn inn(value: Option<&str>) -> Result<Option<String>> {
     match value.map(str::trim) {
         None | Some("") => Ok(None),
-        Some(v) if v.len() == 12 && v.chars().all(|c| c.is_ascii_digit()) => Ok(Some(v.to_string())),
+        Some(v) if v.len() == 12 && v.chars().all(|c| c.is_ascii_digit()) => {
+            Ok(Some(v.to_string()))
+        }
         Some(_) => invalid("ИНН физического лица состоит из 12 цифр"),
     }
 }
@@ -32,7 +34,9 @@ pub fn inn(value: Option<&str>) -> Result<Option<String>> {
 pub fn uin(value: Option<&str>) -> Result<Option<String>> {
     match value.map(str::trim) {
         None | Some("") => Ok(None),
-        Some(v) if !v.chars().all(|c| c.is_ascii_alphanumeric()) => invalid("УИН содержит недопустимые символы"),
+        Some(v) if !v.chars().all(|c| c.is_ascii_alphanumeric()) => {
+            invalid("УИН содержит недопустимые символы")
+        }
         Some(v) if v.len() > 32 => invalid("УИН не может быть длиннее 32 символов"),
         Some(v) => Ok(Some(v.to_string())),
     }
@@ -68,7 +72,9 @@ pub fn date(v: &str) -> Result<String> {
     let ok = v.len() == 10
         && v.as_bytes()[4] == b'-'
         && v.as_bytes()[7] == b'-'
-        && v.chars().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
+        && v.chars()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
     if !ok {
         return invalid("Неверная дата");
     }

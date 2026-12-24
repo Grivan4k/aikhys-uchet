@@ -8,7 +8,11 @@ use tauri::Manager;
 
 /// Все обращения окна к данным идут через одну команду, права проверяются в aikhys_server::rpc
 #[tauri::command(async)]
-fn rpc(state: tauri::State<'_, Arc<AppState>>, method: String, args: Value) -> Result<Value, String> {
+fn rpc(
+    state: tauri::State<'_, Arc<AppState>>,
+    method: String,
+    args: Value,
+) -> Result<Value, String> {
     rpc::call(&state, &method, args)
 }
 

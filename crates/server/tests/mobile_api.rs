@@ -21,7 +21,10 @@ async fn send(method: &str, uri: &str, key: Option<&str>) -> (StatusCode, serde_
     let resp = app().oneshot(b.body(Body::empty()).unwrap()).await.unwrap();
     let status = resp.status();
     let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
 }
 
 #[tokio::test]
@@ -41,22 +44,45 @@ async fn unknown_barcode_is_404() {
 
 #[tokio::test]
 async fn wrong_or_missing_code_is_401() {
-    assert_eq!(send("GET", "/api/items?barcode=000004", Some("0000")).await.0, StatusCode::UNAUTHORIZED);
-    assert_eq!(send("GET", "/api/items?barcode=000004", None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        send("GET", "/api/items?barcode=000004", Some("0000"))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send("GET", "/api/items?barcode=000004", None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 #[tokio::test]
 async fn changing_methods_are_405() {
     for m in ["POST", "PUT", "DELETE"] {
-        assert_eq!(send(m, "/api/items", Some("4826")).await.0, StatusCode::METHOD_NOT_ALLOWED, "{m}");
+        assert_eq!(
+            send(m, "/api/items", Some("4826")).await.0,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{m}"
+        );
     }
 }
 
 #[tokio::test]
 async fn search_stock_and_day() {
-    let (s, v) = send("GET", "/api/items?q=%D0%B2%D0%BE%D1%80%D0%BE%D0%BD", Some("4826")).await; // «ворон»
+    let (s, v) = send(
+        "GET",
+        "/api/items?q=%D0%B2%D0%BE%D1%80%D0%BE%D0%BD",
+        Some("4826"),
+    )
+    .await; // «ворон»
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v.as_array().unwrap().len(), 1);
-    assert_eq!(send("GET", "/api/stock", Some("4826")).await.0, StatusCode::OK);
-    assert_eq!(send("GET", "/api/sales/today", Some("4826")).await.0, StatusCode::OK);
+    assert_eq!(
+        send("GET", "/api/stock", Some("4826")).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send("GET", "/api/sales/today", Some("4826")).await.0,
+        StatusCode::OK
+    );
 }

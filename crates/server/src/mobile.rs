@@ -35,7 +35,11 @@ async fn check_key(State(st): State<Arc<AppState>>, req: Request, next: Next) ->
         let conn = st.db.lock().unwrap();
         crate::mobile_code(&conn).ok()
     };
-    let given = req.headers().get("x-key").and_then(|v| v.to_str().ok()).map(str::to_string);
+    let given = req
+        .headers()
+        .get("x-key")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
     match (expected, given) {
         (Some(e), Some(g)) if e == g => next.run(req).await,
         _ => err(StatusCode::UNAUTHORIZED, "Неверный код подключения"),
@@ -64,7 +68,10 @@ async fn find_items(State(st): State<Arc<AppState>>, Query(q): Query<ItemQuery>)
     if text.trim().chars().count() < 2 {
         return err(StatusCode::BAD_REQUEST, "Введите не меньше двух букв");
     }
-    let f = items::ItemFilter { query: text, ..Default::default() };
+    let f = items::ItemFilter {
+        query: text,
+        ..Default::default()
+    };
     match items::search(&conn, &f, 30) {
         Ok(list) => Json(list).into_response(),
         Err(e) => from_app(e),
@@ -91,7 +98,10 @@ pub fn router(state: Arc<AppState>) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods([Method::GET])
-        .allow_headers([header::HeaderName::from_static("x-key"), header::CONTENT_TYPE]);
+        .allow_headers([
+            header::HeaderName::from_static("x-key"),
+            header::CONTENT_TYPE,
+        ]);
     Router::new()
         .route("/api/ping", get(ping))
         .route("/api/items", get(find_items))
@@ -101,10 +111,13 @@ pub fn router(state: Arc<AppState>) -> Router {
         .layer(cors)
         .with_state(state)
         .fallback(|| async { err(StatusCode::NOT_FOUND, "Нет такого адреса") })
-        .layer(axum::middleware::map_response(|mut r: Response| async move {
-            r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            r
-        }))
+        .layer(axum::middleware::map_response(
+            |mut r: Response| async move {
+                r.headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                r
+            },
+        ))
 }
 
 /// Запуск сервиса на всех адресах компьютера, чтобы телефон в той же сети Wi-Fi мог подключиться
@@ -115,7 +128,8 @@ pub async fn serve(state: Arc<AppState>) -> std::io::Result<()> {
 
 /// Адрес компьютера в локальной сети (пакеты при этом не отправляются)
 pub fn local_addresses() -> Vec<String> {
-    let s = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.168.0.1:9").map(|_| s));
+    let s =
+        std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.168.0.1:9").map(|_| s));
     match s.and_then(|s| s.local_addr()) {
         Ok(a) if !a.ip().is_unspecified() => vec![a.ip().to_string()],
         _ => vec!["127.0.0.1".into()],

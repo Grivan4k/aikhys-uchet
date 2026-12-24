@@ -19,7 +19,12 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(conn: Connection, db_path: &str) -> AppState {
-        AppState { db: Mutex::new(conn), user: Mutex::new(None), guard: Mutex::new(LoginGuard::default()), db_path: db_path.into() }
+        AppState {
+            db: Mutex::new(conn),
+            user: Mutex::new(None),
+            guard: Mutex::new(LoginGuard::default()),
+            db_path: db_path.into(),
+        }
     }
 }
 

@@ -60,7 +60,11 @@ pub struct IntakeIn {
 }
 
 pub fn next_id(conn: &Connection, table: &str) -> Result<i64> {
-    Ok(conn.query_row(&format!("SELECT COALESCE(MAX(id), 0) + 1 FROM {table}"), [], |r| r.get(0))?)
+    Ok(conn.query_row(
+        &format!("SELECT COALESCE(MAX(id), 0) + 1 FROM {table}"),
+        [],
+        |r| r.get(0),
+    )?)
 }
 
 /// Создает документ приема со строками-изделиями (документ не проведен)
@@ -70,7 +74,11 @@ pub fn create_intake(conn: &mut Connection, user_id: i64, d: &IntakeIn) -> Resul
         return invalid("Добавьте хотя бы одно изделие");
     }
     let active: Option<i64> = conn
-        .query_row("SELECT is_active FROM contract WHERE id = ?1", [d.contract_id], |r| r.get(0))
+        .query_row(
+            "SELECT is_active FROM contract WHERE id = ?1",
+            [d.contract_id],
+            |r| r.get(0),
+        )
         .optional()?;
     match active {
         None => return Err(AppError::NotFound("Договор")),
@@ -106,7 +114,10 @@ fn insert_line(tx: &Transaction, intake_id: i64, line_no: i64, l: &IntakeLineIn)
     )?;
     if let Some(j) = &l.jewelry {
         let size = validate::optional(j.size.as_deref(), "Размер", 10)?;
-        tx.execute("INSERT INTO jewelry (item_id, kind_id, size) VALUES (?1, ?2, ?3)", params![item_id, j.kind_id, size])?;
+        tx.execute(
+            "INSERT INTO jewelry (item_id, kind_id, size) VALUES (?1, ?2, ?3)",
+            params![item_id, j.kind_id, size],
+        )?;
         if let Some(p) = &j.precious {
             let fin = validate::fineness(p.fineness)?;
             let mg = money::parse_grams(&p.weight)?;
@@ -262,14 +273,24 @@ fn load_inserts(conn: &Connection, card: &mut ItemCard) -> Result<()> {
         "SELECT k.name, ji.quantity, ji.weight_mg FROM jewelry_insert ji JOIN insert_kind k ON k.id = ji.insert_kind_id
          WHERE ji.item_id = ?1 ORDER BY ji.line_no",
     )?;
-    let rows = st.query_map([card.id], |r| Ok(InsertRow { kind: r.get(0)?, quantity: r.get(1)?, weight_mg: r.get(2)? }))?;
+    let rows = st.query_map([card.id], |r| {
+        Ok(InsertRow {
+            kind: r.get(0)?,
+            quantity: r.get(1)?,
+            weight_mg: r.get(2)?,
+        })
+    })?;
     card.inserts = rows.collect::<std::result::Result<_, _>>()?;
     Ok(())
 }
 
 pub fn card(conn: &Connection, id: i64) -> Result<ItemCard> {
     let mut c = conn
-        .query_row(&format!("{} WHERE i.id = ?1", card_select()), [id], card_row)
+        .query_row(
+            &format!("{} WHERE i.id = ?1", card_select()),
+            [id],
+            card_row,
+        )
         .optional()?
         .ok_or(AppError::NotFound("Изделие"))?;
     load_inserts(conn, &mut c)?;
@@ -280,7 +301,9 @@ pub fn card(conn: &Connection, id: i64) -> Result<ItemCard> {
 pub fn by_barcode(conn: &Connection, code: &str) -> Result<ItemCard> {
     let code = code.trim();
     let id: Option<i64> = conn
-        .query_row("SELECT id FROM item WHERE inventory_no = ?1", [code], |r| r.get(0))
+        .query_row("SELECT id FROM item WHERE inventory_no = ?1", [code], |r| {
+            r.get(0)
+        })
         .optional()?;
     card(conn, id.ok_or(AppError::NotFound("Изделие"))?)
 }
@@ -306,7 +329,17 @@ pub fn search(conn: &Connection, f: &ItemFilter, limit: i64) -> Result<Vec<ItemC
         card_select()
     );
     let mut st = conn.prepare(&sql)?;
-    let rows = st.query_map(params![q, f.status_id, f.master_id, f.category_id, f.only_available as i64, limit], card_row)?;
+    let rows = st.query_map(
+        params![
+            q,
+            f.status_id,
+            f.master_id,
+            f.category_id,
+            f.only_available as i64,
+            limit
+        ],
+        card_row,
+    )?;
     Ok(rows.collect::<std::result::Result<_, _>>()?)
 }
 
@@ -324,12 +357,22 @@ pub fn refresh_status(conn: &Connection, item_id: i64) -> Result<ItemStatus> {
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     let st = rules::status_from_movements(avail, mret, woff);
-    conn.execute("UPDATE item SET status_id = ?1 WHERE id = ?2", params![st.id(), item_id])?;
+    conn.execute(
+        "UPDATE item SET status_id = ?1 WHERE id = ?2",
+        params![st.id(), item_id],
+    )?;
     Ok(st)
 }
 
 /// Изменение цены по заявлению мастера (П-6): прежняя цена сохраняется в истории
-pub fn change_price(conn: &mut Connection, user_id: i64, item_id: i64, new_price: &str, reason: &str, date: &str) -> Result<()> {
+pub fn change_price(
+    conn: &mut Connection,
+    user_id: i64,
+    item_id: i64,
+    new_price: &str,
+    reason: &str,
+    date: &str,
+) -> Result<()> {
     let price = money::parse_price(new_price)?;
     let reason = validate::required(reason, "Основание", 100)?;
     let date = validate::date(date)?;
@@ -345,7 +388,10 @@ pub fn change_price(conn: &mut Connection, user_id: i64, item_id: i64, new_price
         "INSERT INTO price_change (item_id, doc_date, old_price_kop, new_price_kop, reason, user_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![item_id, date, c.price_kop, price, reason, user_id],
     )?;
-    tx.execute("UPDATE item SET price_kop = ?1 WHERE id = ?2", params![price, item_id])?;
+    tx.execute(
+        "UPDATE item SET price_kop = ?1 WHERE id = ?2",
+        params![price, item_id],
+    )?;
     tx.commit()?;
     Ok(())
 }
@@ -376,7 +422,10 @@ pub fn price_history(conn: &Connection, item_id: i64) -> Result<Vec<PriceChange>
 /// Указать или исправить УИН у изделия из драгоценного металла
 pub fn set_uin(conn: &Connection, item_id: i64, uin: &str) -> Result<()> {
     let v = validate::uin(Some(uin))?.ok_or_else(|| AppError::Validation("Введите УИН".into()))?;
-    let n = conn.execute("UPDATE precious_info SET uin = ?1 WHERE item_id = ?2", params![v, item_id])?;
+    let n = conn.execute(
+        "UPDATE precious_info SET uin = ?1 WHERE item_id = ?2",
+        params![v, item_id],
+    )?;
     if n == 0 {
         return rule("Изделие не из драгоценного металла");
     }

@@ -46,7 +46,12 @@ pub struct Contract {
 
 /// «Кызласова Е. П.»
 pub fn short_name(last: &str, first: &str, middle: Option<&str>) -> String {
-    let init = |s: &str| s.chars().next().map(|c| format!("{c}.")).unwrap_or_default();
+    let init = |s: &str| {
+        s.chars()
+            .next()
+            .map(|c| format!("{c}."))
+            .unwrap_or_default()
+    };
     match middle {
         Some(m) if !m.is_empty() => format!("{} {} {}", last, init(first), init(m)),
         _ => format!("{} {}", last, init(first)),
@@ -81,7 +86,17 @@ pub fn update(conn: &Connection, id: i64, m: &MasterIn) -> Result<()> {
     let n = conn.execute(
         "UPDATE master SET last_name = ?1, first_name = ?2, middle_name = ?3, phone = ?4, inn = ?5,
          status_id = ?6, payout_method_id = ?7, note = ?8 WHERE id = ?9",
-        params![m.last_name, m.first_name, m.middle_name, m.phone, m.inn, m.status_id, m.payout_method_id, m.note, id],
+        params![
+            m.last_name,
+            m.first_name,
+            m.middle_name,
+            m.phone,
+            m.inn,
+            m.status_id,
+            m.payout_method_id,
+            m.note,
+            id
+        ],
     )?;
     if n == 0 {
         return Err(AppError::NotFound("Мастер"));
@@ -90,7 +105,10 @@ pub fn update(conn: &Connection, id: i64, m: &MasterIn) -> Result<()> {
 }
 
 pub fn set_archived(conn: &Connection, id: i64, archived: bool) -> Result<()> {
-    conn.execute("UPDATE master SET is_archived = ?1 WHERE id = ?2", params![archived as i64, id])?;
+    conn.execute(
+        "UPDATE master SET is_archived = ?1 WHERE id = ?2",
+        params![archived as i64, id],
+    )?;
     Ok(())
 }
 
@@ -152,12 +170,21 @@ pub fn add_contract(conn: &mut Connection, c: &ContractIn) -> Result<i64> {
     let signed = validate::date(&c.signed_on)?;
     let bp = money::parse_percent(&c.commission)?;
     get(conn, c.master_id)?;
-    let busy: Option<i64> = conn.query_row("SELECT id FROM contract WHERE number = ?1", [&number], |r| r.get(0)).optional()?;
+    let busy: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM contract WHERE number = ?1",
+            [&number],
+            |r| r.get(0),
+        )
+        .optional()?;
     if busy.is_some() {
         return invalid("Договор с таким номером уже есть");
     }
     let tx = conn.transaction()?;
-    tx.execute("UPDATE contract SET is_active = 0 WHERE master_id = ?1", [c.master_id])?;
+    tx.execute(
+        "UPDATE contract SET is_active = 0 WHERE master_id = ?1",
+        [c.master_id],
+    )?;
     tx.execute(
         "INSERT INTO contract (master_id, number, signed_on, commission_bp, is_active) VALUES (?1, ?2, ?3, ?4, 1)",
         params![c.master_id, number, signed, bp],
@@ -241,14 +268,25 @@ mod tests {
     fn new_contract_replaces_old() {
         let mut c = db::open_in_memory().unwrap();
         let id = create(&c, &sample()).unwrap();
-        let ci = |n: &str, p: &str| ContractIn { master_id: id, number: n.into(), signed_on: "2026-01-10".into(), commission: p.into() };
+        let ci = |n: &str, p: &str| ContractIn {
+            master_id: id,
+            number: n.into(),
+            signed_on: "2026-01-10".into(),
+            commission: p.into(),
+        };
         add_contract(&mut c, &ci("3", "30")).unwrap();
         add_contract(&mut c, &ci("9", "25")).unwrap();
         let act = active_contract(&c, id).unwrap().unwrap();
         assert_eq!(act.number, "9");
         assert_eq!(act.commission_bp, 2500);
         assert_eq!(contracts(&c, id).unwrap().len(), 2);
-        assert!(add_contract(&mut c, &ci("9", "20")).is_err(), "номер договора уникален");
-        assert!(add_contract(&mut c, &ci("10", "101")).is_err(), "процент больше 100");
+        assert!(
+            add_contract(&mut c, &ci("9", "20")).is_err(),
+            "номер договора уникален"
+        );
+        assert!(
+            add_contract(&mut c, &ci("10", "101")).is_err(),
+            "процент больше 100"
+        );
     }
 }

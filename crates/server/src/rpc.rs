@@ -2,7 +2,9 @@
 //! Tauri передает сюда вызовы из окна; права проверяются здесь, а не только в интерфейсе.
 
 use crate::{now, today, AppState};
-use aikhys_core::docs::{self, CustomerReturnIn, MasterReturnIn, PayoutIn, SaleIn, SaleLineIn, WriteOffIn};
+use aikhys_core::docs::{
+    self, CustomerReturnIn, MasterReturnIn, PayoutIn, SaleIn, SaleLineIn, WriteOffIn,
+};
 use aikhys_core::items::{self, IntakeIn, ItemFilter};
 use aikhys_core::masters::{self, ContractIn, MasterIn};
 use aikhys_core::users::{self, User, UserIn};
@@ -14,7 +16,8 @@ use serde_json::{json, Value};
 type R = Result<Value, AppError>;
 
 fn arg<T: DeserializeOwned>(v: &Value) -> Result<T, AppError> {
-    serde_json::from_value(v.clone()).map_err(|e| AppError::Validation(format!("Неверные данные запроса: {e}")))
+    serde_json::from_value(v.clone())
+        .map_err(|e| AppError::Validation(format!("Неверные данные запроса: {e}")))
 }
 
 fn ok<T: serde::Serialize>(v: T) -> R {
@@ -33,7 +36,10 @@ struct Period {
 }
 
 fn secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Вызов команды. Возвращает JSON или текст ошибки для показа пользователю.
@@ -83,8 +89,19 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
         }
         _ => {}
     }
-    let user: User = state.user.lock().unwrap().clone().ok_or(AppError::Auth("Войдите в программу".into()))?;
-    let admin = || if user.is_admin() { Ok(()) } else { Err(AppError::Forbidden) };
+    let user: User = state
+        .user
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or(AppError::Auth("Войдите в программу".into()))?;
+    let admin = || {
+        if user.is_admin() {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden)
+        }
+    };
     let uid = user.id;
 
     match method {
@@ -129,11 +146,22 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
         "masters.get" => {
             let id = arg::<Id>(a)?.id;
             let m = masters::get(&conn, id)?;
-            let on_sale = items::search(&conn, &ItemFilter { master_id: Some(id), only_available: true, ..Default::default() }, 10_000)?.len();
+            let on_sale = items::search(
+                &conn,
+                &ItemFilter {
+                    master_id: Some(id),
+                    only_available: true,
+                    ..Default::default()
+                },
+                10_000,
+            )?
+            .len();
             let (sold, _, _, _, _) = docs::master_totals(&conn, id, "0000-01-01", "9999-12-31")?;
             let d = docs::debt(&conn, id, "9999-12-31")?;
-            ok(json!({"master": m, "contracts": masters::contracts(&conn, id)?, "on_sale": on_sale, "sold": sold,
-                      "debt": money::format_rub(d), "debt_kop": d}))
+            ok(
+                json!({"master": m, "contracts": masters::contracts(&conn, id)?, "on_sale": on_sale, "sold": sold,
+                      "debt": money::format_rub(d), "debt_kop": d}),
+            )
         }
         "masters.save" => {
             admin()?;
@@ -222,7 +250,15 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
                 lines: Vec<SaleLineIn>,
             }
             let s: S = arg(a)?;
-            let p = docs::post_sale(&mut conn, uid, &SaleIn { payment_method_id: s.payment_method_id, doc_date: now(), lines: s.lines })?;
+            let p = docs::post_sale(
+                &mut conn,
+                uid,
+                &SaleIn {
+                    payment_method_id: s.payment_method_id,
+                    doc_date: now(),
+                    lines: s.lines,
+                },
+            )?;
             ok(sale_doc(&conn, p.id)?)
         }
         "sale.get" => ok(sale_doc(&conn, arg::<Id>(a)?.id)?),
@@ -275,7 +311,12 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
                 to: String,
             }
             let c: C = arg(a)?;
-            ok(reports::commission_report(&conn, c.master_id, &c.from, &c.to)?)
+            ok(reports::commission_report(
+                &conn,
+                c.master_id,
+                &c.from,
+                &c.to,
+            )?)
         }
         "journal.list" => {
             #[derive(Deserialize)]
@@ -285,7 +326,12 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
                 to: String,
             }
             let j: J = arg(a)?;
-            ok(reports::journal(&conn, j.kind.as_deref().filter(|k| !k.is_empty()), &j.from, &j.to)?)
+            ok(reports::journal(
+                &conn,
+                j.kind.as_deref().filter(|k| !k.is_empty()),
+                &j.from,
+                &j.to,
+            )?)
         }
         // ---------- сервис ----------
         "users.list" => {
@@ -327,20 +373,27 @@ pub fn dispatch(state: &AppState, method: &str, a: &Value) -> R {
                 dir: String,
             }
             let b: B = arg(a)?;
-            let name = format!("aikhys-{}.db", chrono::Local::now().format("%Y-%m-%d_%H-%M"));
+            let name = format!(
+                "aikhys-{}.db",
+                chrono::Local::now().format("%Y-%m-%d_%H-%M")
+            );
             let path = std::path::Path::new(&b.dir).join(name);
             db::backup(&conn, &path.to_string_lossy())?;
             ok(path.to_string_lossy())
         }
-        "mobile.info" => ok(json!({"code": crate::mobile_code(&conn)?, "port": crate::mobile::PORT,
-                                   "addresses": crate::mobile::local_addresses()})),
+        "mobile.info" => ok(
+            json!({"code": crate::mobile_code(&conn)?, "port": crate::mobile::PORT,
+                                   "addresses": crate::mobile::local_addresses()}),
+        ),
         "mobile.new_code" => {
             admin()?;
             let code = crate::new_code();
             refs::set_setting(&conn, "mobile_code", &code)?;
             ok(code)
         }
-        _ => Err(AppError::Validation(format!("Неизвестная команда {method}"))),
+        _ => Err(AppError::Validation(format!(
+            "Неизвестная команда {method}"
+        ))),
     }
 }
 
@@ -350,14 +403,25 @@ fn intake_doc(conn: &rusqlite::Connection, id: i64) -> Result<Value, AppError> {
         [id],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
-    let master_id: i64 = conn.query_row("SELECT master_id FROM contract WHERE id = ?1", [contract_id], |r| r.get(0))?;
+    let master_id: i64 = conn.query_row(
+        "SELECT master_id FROM contract WHERE id = ?1",
+        [contract_id],
+        |r| r.get(0),
+    )?;
     let mut st = conn.prepare("SELECT id FROM item WHERE intake_id = ?1 ORDER BY line_no")?;
-    let ids: Vec<i64> = st.query_map([id], |r| r.get(0))?.collect::<Result<_, _>>()?;
-    let lines = ids.into_iter().map(|i| items::card(conn, i)).collect::<Result<Vec<_>, _>>()?;
+    let ids: Vec<i64> = st
+        .query_map([id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let lines = ids
+        .into_iter()
+        .map(|i| items::card(conn, i))
+        .collect::<Result<Vec<_>, _>>()?;
     let total: i64 = lines.iter().map(|l| l.price_kop * l.quantity).sum();
-    ok(json!({"id": id, "number": number, "date": date, "posted": posted == 1, "master": masters::get(conn, master_id)?,
+    ok(
+        json!({"id": id, "number": number, "date": date, "posted": posted == 1, "master": masters::get(conn, master_id)?,
               "contract": masters::contracts(conn, master_id)?.into_iter().find(|c| c.id == contract_id),
-              "lines": lines, "total": money::format_rub(total)}))
+              "lines": lines, "total": money::format_rub(total)}),
+    )
 }
 
 fn sale_doc(conn: &rusqlite::Connection, id: i64) -> Result<Value, AppError> {
@@ -374,7 +438,18 @@ fn sale_doc(conn: &rusqlite::Connection, id: i64) -> Result<Value, AppError> {
     )?;
     type Row = (i64, i64, String, String, i64, i64, i64, i64);
     let raw: Vec<Row> = st
-        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+        .query_map([id], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+            ))
+        })?
         .collect::<Result<_, _>>()?;
     let total: i64 = raw.iter().map(|r| r.5 * r.4).sum();
     let lines: Vec<Value> = raw
@@ -384,6 +459,8 @@ fn sale_doc(conn: &rusqlite::Connection, id: i64) -> Result<Value, AppError> {
                    "price": money::format_rub(p), "sum": money::format_rub(p * q)})
         })
         .collect();
-    ok(json!({"id": id, "number": number, "date": date, "payment": pm, "posted": posted == 1, "lines": lines,
-              "total": money::format_rub(total)}))
+    ok(
+        json!({"id": id, "number": number, "date": date, "payment": pm, "posted": posted == 1, "lines": lines,
+              "total": money::format_rub(total)}),
+    )
 }

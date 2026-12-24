@@ -6,5 +6,7 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
-    builder.run(tauri::generate_context!()).expect("не удалось запустить приложение");
+    builder
+        .run(tauri::generate_context!())
+        .expect("не удалось запустить приложение");
 }

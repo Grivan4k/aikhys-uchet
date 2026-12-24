@@ -2,7 +2,9 @@
 
 use crate::error::{invalid, AppError, Result};
 use crate::validate;
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::Argon2;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -45,7 +47,9 @@ pub fn hash_password(p: &str) -> Result<String> {
 }
 
 fn verify(p: &str, hash: &str) -> bool {
-    PasswordHash::new(hash).map(|h| Argon2::default().verify_password(p.as_bytes(), &h).is_ok()).unwrap_or(false)
+    PasswordHash::new(hash)
+        .map(|h| Argon2::default().verify_password(p.as_bytes(), &h).is_ok())
+        .unwrap_or(false)
 }
 
 pub fn count(conn: &Connection) -> Result<i64> {
@@ -54,7 +58,10 @@ pub fn count(conn: &Connection) -> Result<i64> {
 
 pub fn create(conn: &Connection, u: &UserIn) -> Result<i64> {
     let login = validate::required(&u.login, "Логин", 30)?.to_lowercase();
-    if !login.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') {
+    if !login
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+    {
         return invalid("Логин: латинские буквы, цифры, точка и подчеркивание");
     }
     validate::password(&u.password)?;
@@ -63,7 +70,11 @@ pub fn create(conn: &Connection, u: &UserIn) -> Result<i64> {
     if ![ROLE_ADMIN, ROLE_SELLER].contains(&u.role_id) {
         return invalid("Неизвестная роль");
     }
-    let busy: Option<i64> = conn.query_row("SELECT id FROM app_user WHERE login = ?1", [&login], |r| r.get(0)).optional()?;
+    let busy: Option<i64> = conn
+        .query_row("SELECT id FROM app_user WHERE login = ?1", [&login], |r| {
+            r.get(0)
+        })
+        .optional()?;
     if busy.is_some() {
         return invalid("Такой логин уже есть");
     }
@@ -76,7 +87,10 @@ pub fn create(conn: &Connection, u: &UserIn) -> Result<i64> {
 
 pub fn set_password(conn: &Connection, id: i64, password: &str) -> Result<()> {
     validate::password(password)?;
-    conn.execute("UPDATE app_user SET password_hash = ?1 WHERE id = ?2", params![hash_password(password)?, id])?;
+    conn.execute(
+        "UPDATE app_user SET password_hash = ?1 WHERE id = ?2",
+        params![hash_password(password)?, id],
+    )?;
     Ok(())
 }
 
@@ -87,23 +101,35 @@ pub fn set_active(conn: &Connection, id: i64, active: bool) -> Result<()> {
             [id],
             |r| r.get(0),
         )?;
-        let is_admin: i64 = conn.query_row("SELECT role_id FROM app_user WHERE id = ?1", [id], |r| r.get(0))?;
+        let is_admin: i64 =
+            conn.query_row("SELECT role_id FROM app_user WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })?;
         if is_admin == ROLE_ADMIN && admins == 0 {
             return invalid("Нельзя отключить последнего администратора");
         }
     }
-    conn.execute("UPDATE app_user SET is_active = ?1 WHERE id = ?2", params![active as i64, id])?;
+    conn.execute(
+        "UPDATE app_user SET is_active = ?1 WHERE id = ?2",
+        params![active as i64, id],
+    )?;
     Ok(())
 }
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<User> {
     Ok(User {
-        id: r.get(0)?, login: r.get(1)?, last_name: r.get(2)?, first_name: r.get(3)?,
-        role_id: r.get(4)?, role: r.get(5)?, is_active: r.get::<_, i64>(6)? == 1,
+        id: r.get(0)?,
+        login: r.get(1)?,
+        last_name: r.get(2)?,
+        first_name: r.get(3)?,
+        role_id: r.get(4)?,
+        role: r.get(5)?,
+        is_active: r.get::<_, i64>(6)? == 1,
     })
 }
 
-const SELECT: &str = "SELECT u.id, u.login, u.last_name, u.first_name, u.role_id, r.name, u.is_active
+const SELECT: &str =
+    "SELECT u.id, u.login, u.last_name, u.first_name, u.role_id, r.name, u.is_active
     FROM app_user u JOIN user_role r ON r.id = u.role_id";
 
 pub fn list(conn: &Connection) -> Result<Vec<User>> {

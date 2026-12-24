@@ -28,9 +28,12 @@ pub fn open_in_memory() -> rusqlite::Result<Connection> {
 fn prepare(conn: &Connection) -> rusqlite::Result<()> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
     // встроенная lower() в SQLite меняет регистр только у латиницы, для поиска по-русски нужна своя
-    conn.create_scalar_function("lower_ru", 1, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
-        Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase()))
-    })?;
+    conn.create_scalar_function(
+        "lower_ru",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase())),
+    )?;
     conn.pragma_update(None, "journal_mode", "WAL").ok();
     let ver: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if ver < SCHEMA_VERSION {
@@ -48,7 +51,11 @@ mod tests {
     fn schema_creates_all_tables() {
         let c = open_in_memory().unwrap();
         let n: i64 = c
-            .query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0))
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(n, 28);
     }
@@ -57,7 +64,9 @@ mod tests {
     fn item_statuses_are_seeded() {
         let c = open_in_memory().unwrap();
         let name: String = c
-            .query_row("SELECT name FROM item_status WHERE id = 1", [], |r| r.get(0))
+            .query_row("SELECT name FROM item_status WHERE id = 1", [], |r| {
+                r.get(0)
+            })
             .unwrap();
         assert_eq!(name, "В продаже");
     }

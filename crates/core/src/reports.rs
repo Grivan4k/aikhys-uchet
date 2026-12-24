@@ -24,11 +24,20 @@ pub struct DebtRow {
 
 /// Задолженность перед мастерами: движение за период и долг на конец периода
 pub fn debts(conn: &Connection, from: &str, to: &str) -> Result<Vec<DebtRow>> {
-    let mut st = conn.prepare("SELECT id, last_name, first_name, middle_name FROM master ORDER BY last_name, first_name")?;
+    let mut st = conn.prepare(
+        "SELECT id, last_name, first_name, middle_name FROM master ORDER BY last_name, first_name",
+    )?;
     let masters: Vec<(i64, String)> = st
         .query_map([], |r| {
             let m: Option<String> = r.get(3)?;
-            Ok((r.get(0)?, short_name(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?, m.as_deref())))
+            Ok((
+                r.get(0)?,
+                short_name(
+                    &r.get::<_, String>(1)?,
+                    &r.get::<_, String>(2)?,
+                    m.as_deref(),
+                ),
+            ))
         })?
         .collect::<std::result::Result<_, _>>()?;
     let mut out = vec![];
@@ -39,8 +48,14 @@ pub fn debts(conn: &Connection, from: &str, to: &str) -> Result<Vec<DebtRow>> {
             continue;
         }
         out.push(DebtRow {
-            master_id: id, master: name, sold_qty: qty, revenue_kop: rev, commission_kop: comm,
-            accrued_kop: accrued, paid_kop: paid, debt_kop: debt,
+            master_id: id,
+            master: name,
+            sold_qty: qty,
+            revenue_kop: rev,
+            commission_kop: comm,
+            accrued_kop: accrued,
+            paid_kop: paid,
+            debt_kop: debt,
         });
     }
     Ok(out)
@@ -74,7 +89,12 @@ pub struct CommissionReport {
 }
 
 /// Отчет комиссионера мастеру за период (ФТ-12)
-pub fn commission_report(conn: &Connection, master_id: i64, from: &str, to: &str) -> Result<CommissionReport> {
+pub fn commission_report(
+    conn: &Connection,
+    master_id: i64,
+    from: &str,
+    to: &str,
+) -> Result<CommissionReport> {
     let m = crate::masters::get(conn, master_id)?;
     let mut lines = vec![];
     let mut st = conn.prepare(
@@ -90,28 +110,61 @@ pub fn commission_report(conn: &Connection, master_id: i64, from: &str, to: &str
          ORDER BY 1, 2",
     )?;
     let rows = st.query_map(params![master_id, from, to], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?,
-            r.get::<_, i64>(4)?, r.get::<_, i64>(5)?, r.get::<_, i64>(6)?))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
+            r.get::<_, i64>(4)?,
+            r.get::<_, i64>(5)?,
+            r.get::<_, i64>(6)?,
+        ))
     })?;
     for row in rows {
         let (date, doc, inv, name, qty, price, bp) = row?;
         let (c, k) = if qty >= 0 {
-            (crate::money::commission(price, qty, bp), crate::money::master_amount(price, qty, bp))
+            (
+                crate::money::commission(price, qty, bp),
+                crate::money::master_amount(price, qty, bp),
+            )
         } else {
-            (-crate::money::commission(price, -qty, bp), -crate::money::master_amount(price, -qty, bp))
+            (
+                -crate::money::commission(price, -qty, bp),
+                -crate::money::master_amount(price, -qty, bp),
+            )
         };
         lines.push(CommissionLine {
-            date, document: doc, inventory_no: inv, name, quantity: qty, price: format_rub(price),
-            sum: format_rub(price * qty), commission: format_rub(c), master_amount: format_rub(k),
+            date,
+            document: doc,
+            inventory_no: inv,
+            name,
+            quantity: qty,
+            price: format_rub(price),
+            sum: format_rub(price * qty),
+            commission: format_rub(c),
+            master_amount: format_rub(k),
         });
     }
     let (_, rev, comm, accrued, paid) = docs::master_totals(conn, master_id, from, to)?;
     let prev: String = conn.query_row("SELECT date(?1, '-1 day')", [from], |r| r.get(0))?;
     let start = docs::debt(conn, master_id, &prev)?;
     Ok(CommissionReport {
-        master: format!("{} {} {}", m.last_name, m.first_name, m.middle_name.clone().unwrap_or_default()).trim().to_string(),
-        from: from.into(), to: to.into(), debt_start: format_rub(start), lines,
-        revenue: format_rub(rev), commission: format_rub(comm), accrued: format_rub(accrued), paid: format_rub(paid),
+        master: format!(
+            "{} {} {}",
+            m.last_name,
+            m.first_name,
+            m.middle_name.clone().unwrap_or_default()
+        )
+        .trim()
+        .to_string(),
+        from: from.into(),
+        to: to.into(),
+        debt_start: format_rub(start),
+        lines,
+        revenue: format_rub(rev),
+        commission: format_rub(comm),
+        accrued: format_rub(accrued),
+        paid: format_rub(paid),
         debt_end: format_rub(docs::debt(conn, master_id, to)?),
     })
 }
@@ -132,7 +185,12 @@ pub fn stock(conn: &Connection) -> Result<Vec<StockRow>> {
          JOIN category c ON c.id = t.category_id WHERE a > 0 GROUP BY c.name ORDER BY c.name"
     ))?;
     let rows = st.query_map([], |r| {
-        Ok(StockRow { category: r.get(0)?, items: r.get(1)?, pieces: r.get(2)?, sum: format_rub(r.get(3)?) })
+        Ok(StockRow {
+            category: r.get(0)?,
+            items: r.get(1)?,
+            pieces: r.get(2)?,
+            sum: format_rub(r.get(3)?),
+        })
     })?;
     Ok(rows.collect::<std::result::Result<_, _>>()?)
 }
@@ -163,10 +221,24 @@ pub fn day_sales(conn: &Connection, date: &str) -> Result<DaySales> {
          FROM sale s JOIN sale_line sl ON sl.sale_id = s.id JOIN item i ON i.id = sl.item_id
          WHERE s.is_posted = 1 AND substr(s.doc_date, 1, 10) = ?1 ORDER BY s.doc_date DESC, sl.line_no",
     )?;
-    let mut d = DaySales { date: date.into(), checks: 0, total_kop: 0, cash_kop: 0, card_kop: 0, rows: vec![] };
+    let mut d = DaySales {
+        date: date.into(),
+        checks: 0,
+        total_kop: 0,
+        cash_kop: 0,
+        card_kop: 0,
+        rows: vec![],
+    };
     let mut seen = std::collections::HashSet::new();
     let rows = st.query_map([date], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?, r.get::<_, i64>(5)?))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, i64>(3)?,
+            r.get::<_, i64>(4)?,
+            r.get::<_, i64>(5)?,
+        ))
     })?;
     for row in rows {
         let (time, number, item, qty, sum, pm) = row?;
@@ -174,8 +246,18 @@ pub fn day_sales(conn: &Connection, date: &str) -> Result<DaySales> {
             d.checks += 1;
         }
         d.total_kop += sum;
-        if pm == 1 { d.cash_kop += sum } else { d.card_kop += sum }
-        d.rows.push(DaySaleRow { time, number, item, quantity: qty, sum_kop: sum });
+        if pm == 1 {
+            d.cash_kop += sum
+        } else {
+            d.card_kop += sum
+        }
+        d.rows.push(DaySaleRow {
+            time,
+            number,
+            item,
+            quantity: qty,
+            sum_kop: sum,
+        });
     }
     Ok(d)
 }
@@ -204,7 +286,9 @@ pub fn reminders(conn: &Connection, today: &str) -> Result<Reminders> {
         |r| r.get(0),
     )?;
     let mut st = conn.prepare("SELECT id FROM master")?;
-    let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+    let ids: Vec<i64> = st
+        .query_map([], |r| r.get(0))?
+        .collect::<std::result::Result<_, _>>()?;
     let (mut n, mut total) = (0, 0);
     for id in ids {
         let d = docs::debt(conn, id, today)?;
@@ -213,7 +297,13 @@ pub fn reminders(conn: &Connection, today: &str) -> Result<Reminders> {
             total += d;
         }
     }
-    Ok(Reminders { without_uin, stale_items: stale, stale_days: days, masters_with_debt: n, debt_total: format_rub(total) })
+    Ok(Reminders {
+        without_uin,
+        stale_items: stale,
+        stale_days: days,
+        masters_with_debt: n,
+        debt_total: format_rub(total),
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -228,7 +318,12 @@ pub struct JournalRow {
 }
 
 /// Журнал документов с отбором по виду и периоду (ФТ-16)
-pub fn journal(conn: &Connection, kind: Option<&str>, from: &str, to: &str) -> Result<Vec<JournalRow>> {
+pub fn journal(
+    conn: &Connection,
+    kind: Option<&str>,
+    from: &str,
+    to: &str,
+) -> Result<Vec<JournalRow>> {
     let sql = "SELECT * FROM (
       SELECT 'intake' k, 'Прием на комиссию' kn, ik.id, ik.number, ik.doc_date d, ik.is_posted,
              ms.last_name || ' ' || substr(ms.first_name, 1, 1) || '.' info
@@ -245,8 +340,13 @@ pub fn journal(conn: &Connection, kind: Option<&str>, from: &str, to: &str) -> R
     let mut st = conn.prepare(sql)?;
     let rows = st.query_map(params![kind, from, to], |r| {
         Ok(JournalRow {
-            kind: r.get(0)?, kind_name: r.get(1)?, id: r.get(2)?, number: r.get(3)?, date: r.get(4)?,
-            posted: r.get::<_, i64>(5)? == 1, info: r.get(6)?,
+            kind: r.get(0)?,
+            kind_name: r.get(1)?,
+            id: r.get(2)?,
+            number: r.get(3)?,
+            date: r.get(4)?,
+            posted: r.get::<_, i64>(5)? == 1,
+            info: r.get(6)?,
         })
     })?;
     Ok(rows.collect::<std::result::Result<_, _>>()?)

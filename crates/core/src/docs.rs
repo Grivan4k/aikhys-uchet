@@ -77,9 +77,8 @@ pub fn post_sale(conn: &mut Connection, user_id: i64, s: &SaleIn) -> Result<Post
     for (n, (item_id, qty)) in merged.iter().enumerate() {
         let item = items::card(&tx, *item_id)?;
         // правила П-3 – П-5; при ошибке транзакция не фиксируется
-        rules::check_sale(&item.sale_check(), *qty).map_err(|e| {
-            AppError::Rule(format!("{} «{}»: {e}", item.inventory_no, item.name))
-        })?;
+        rules::check_sale(&item.sale_check(), *qty)
+            .map_err(|e| AppError::Rule(format!("{} «{}»: {e}", item.inventory_no, item.name)))?;
         tx.execute(
             "INSERT INTO sale_line (sale_id, line_no, item_id, quantity, price_kop, commission_bp) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -132,7 +131,11 @@ pub struct CustomerReturnIn {
     pub lines: Vec<ReturnLineIn>,
 }
 
-pub fn post_customer_return(conn: &mut Connection, user_id: i64, d: &CustomerReturnIn) -> Result<Posted> {
+pub fn post_customer_return(
+    conn: &mut Connection,
+    user_id: i64,
+    d: &CustomerReturnIn,
+) -> Result<Posted> {
     let date = validate::date(&d.doc_date)?;
     let reason = validate::required(&d.reason, "Причина возврата", 100)?;
     if d.lines.is_empty() {
@@ -183,7 +186,11 @@ pub struct MasterReturnIn {
     pub lines: Vec<SaleLineIn>,
 }
 
-pub fn post_master_return(conn: &mut Connection, user_id: i64, d: &MasterReturnIn) -> Result<Posted> {
+pub fn post_master_return(
+    conn: &mut Connection,
+    user_id: i64,
+    d: &MasterReturnIn,
+) -> Result<Posted> {
     let date = validate::date(&d.doc_date)?;
     if d.lines.is_empty() {
         return invalid("Нет изделий для возврата");
@@ -197,8 +204,13 @@ pub fn post_master_return(conn: &mut Connection, user_id: i64, d: &MasterReturnI
     )?;
     for (n, l) in d.lines.iter().enumerate() {
         let c = items::card(&tx, l.item_id)?;
-        rules::check_master_return(rules::ItemStatus::from_id(c.status_id), c.master_id == d.master_id, c.available, l.quantity)
-            .map_err(|e| AppError::Rule(format!("{}: {e}", c.inventory_no)))?;
+        rules::check_master_return(
+            rules::ItemStatus::from_id(c.status_id),
+            c.master_id == d.master_id,
+            c.available,
+            l.quantity,
+        )
+        .map_err(|e| AppError::Rule(format!("{}: {e}", c.inventory_no)))?;
         tx.execute(
             "INSERT INTO master_return_line (return_id, line_no, item_id, quantity) VALUES (?1, ?2, ?3, ?4)",
             params![id, n as i64 + 1, l.item_id, l.quantity],
@@ -247,7 +259,12 @@ pub fn post_write_off(conn: &mut Connection, user_id: i64, d: &WriteOffIn) -> Re
 
 /// Начисления мастеру по проведенным документам до даты включительно.
 /// Возвращает (продано шт., выручка, вознаграждение, начислено мастеру, выплачено).
-pub fn master_totals(conn: &Connection, master_id: i64, from: &str, to: &str) -> Result<(i64, i64, i64, i64, i64)> {
+pub fn master_totals(
+    conn: &Connection,
+    master_id: i64,
+    from: &str,
+    to: &str,
+) -> Result<(i64, i64, i64, i64, i64)> {
     let sales: (i64, i64, i64) = conn.query_row(
         "SELECT COALESCE(SUM(sl.quantity), 0), COALESCE(SUM(sl.price_kop * sl.quantity), 0),
                 COALESCE(SUM((sl.price_kop * sl.quantity * sl.commission_bp + 5000) / 10000), 0)
@@ -301,7 +318,8 @@ pub struct PayoutIn {
 
 pub fn post_payout(conn: &mut Connection, user_id: i64, d: &PayoutIn) -> Result<Posted> {
     let date = validate::date(&d.doc_date)?;
-    let amount = money::parse_rub(&d.amount).map_err(|_| AppError::Rule("Сумма должна быть больше нуля".into()))?;
+    let amount = money::parse_rub(&d.amount)
+        .map_err(|_| AppError::Rule("Сумма должна быть больше нуля".into()))?;
     let tx = conn.transaction()?;
     rules::check_payout(amount, debt(&tx, d.master_id, "9999-12-31")?)?;
     let id = next_id(&tx, "payout")?;
@@ -330,19 +348,33 @@ pub fn unpost(conn: &mut Connection, kind: &str, id: i64) -> Result<()> {
         _ => return invalid("Неизвестный вид документа"),
     };
     let tx = conn.transaction()?;
-    tx.execute(&format!("UPDATE {table} SET is_posted = 0 WHERE id = ?1"), [id])?;
+    tx.execute(
+        &format!("UPDATE {table} SET is_posted = 0 WHERE id = ?1"),
+        [id],
+    )?;
     let affected: Vec<i64> = match kind {
         "customer_return" => {
             let mut st = tx.prepare("SELECT sl.item_id FROM customer_return_line rl JOIN sale_line sl ON sl.id = rl.sale_line_id WHERE rl.return_id = ?1")?;
-            let v = st.query_map([id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+            let v = st
+                .query_map([id], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?;
             v
         }
         "master_return" => {
-            let mut st = tx.prepare("SELECT item_id FROM master_return_line WHERE return_id = ?1")?;
-            let v = st.query_map([id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+            let mut st =
+                tx.prepare("SELECT item_id FROM master_return_line WHERE return_id = ?1")?;
+            let v = st
+                .query_map([id], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?;
             v
         }
-        "write_off" => vec![tx.query_row("SELECT item_id FROM write_off WHERE id = ?1", [id], |r| r.get(0))?],
+        "write_off" => {
+            vec![
+                tx.query_row("SELECT item_id FROM write_off WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                })?,
+            ]
+        }
         _ => vec![],
     };
     for it in affected {

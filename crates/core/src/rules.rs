@@ -65,7 +65,10 @@ pub fn check_payout(amount_kop: i64, debt_kop: i64) -> Result<()> {
         return rule("Сумма должна быть больше нуля");
     }
     if amount_kop > debt_kop {
-        return rule(format!("Сумма больше долга {} руб.", crate::money::format_rub(debt_kop.max(0))));
+        return rule(format!(
+            "Сумма больше долга {} руб.",
+            crate::money::format_rub(debt_kop.max(0))
+        ));
     }
     Ok(())
 }
@@ -82,7 +85,12 @@ pub fn check_customer_return(sold: i64, already_returned: i64, qty: i64) -> Resu
 }
 
 /// П-7: мастеру возвращаются только непроданные изделия этого мастера
-pub fn check_master_return(status: ItemStatus, same_master: bool, available: i64, qty: i64) -> Result<()> {
+pub fn check_master_return(
+    status: ItemStatus,
+    same_master: bool,
+    available: i64,
+    qty: i64,
+) -> Result<()> {
     if !same_master {
         return rule("Изделие принято от другого мастера");
     }
@@ -150,31 +158,58 @@ mod tests {
     use super::*;
 
     fn on_sale(available: i64) -> SaleCheck {
-        SaleCheck { status: ItemStatus::OnSale, intake_posted: true, available, is_precious: false, has_uin: false }
+        SaleCheck {
+            status: ItemStatus::OnSale,
+            intake_posted: true,
+            available,
+            is_precious: false,
+            has_uin: false,
+        }
     }
 
     // ТН-4: продажа изделия в разных состояниях
     #[test]
     fn tn4_sale_states() {
         assert!(check_sale(&on_sale(1), 1).is_ok());
-        for st in [ItemStatus::Sold, ItemStatus::ReturnedToMaster, ItemStatus::WrittenOff] {
-            let c = SaleCheck { status: st, ..on_sale(1) };
+        for st in [
+            ItemStatus::Sold,
+            ItemStatus::ReturnedToMaster,
+            ItemStatus::WrittenOff,
+        ] {
+            let c = SaleCheck {
+                status: st,
+                ..on_sale(1)
+            };
             assert!(check_sale(&c, 1).is_err());
         }
         assert!(check_sale(&on_sale(2), 0).is_err());
         assert!(check_sale(&on_sale(2), 2).is_ok());
         let e = check_sale(&on_sale(2), 3).unwrap_err().to_string();
         assert_eq!(e, "В наличии 2 шт.");
-        let draft = SaleCheck { intake_posted: false, ..on_sale(1) };
+        let draft = SaleCheck {
+            intake_posted: false,
+            ..on_sale(1)
+        };
         assert!(check_sale(&draft, 1).is_err());
     }
 
     // ТН-5: драгоценный металл без УИН
     #[test]
     fn tn5_precious_without_uin() {
-        let c = SaleCheck { is_precious: true, has_uin: false, ..on_sale(1) };
-        assert_eq!(check_sale(&c, 1).unwrap_err().to_string(), "Не указан УИН ГИИС ДМДК");
-        let c = SaleCheck { is_precious: true, has_uin: true, ..on_sale(1) };
+        let c = SaleCheck {
+            is_precious: true,
+            has_uin: false,
+            ..on_sale(1)
+        };
+        assert_eq!(
+            check_sale(&c, 1).unwrap_err().to_string(),
+            "Не указан УИН ГИИС ДМДК"
+        );
+        let c = SaleCheck {
+            is_precious: true,
+            has_uin: true,
+            ..on_sale(1)
+        };
         assert!(check_sale(&c, 1).is_ok());
     }
 
@@ -186,7 +221,10 @@ mod tests {
         assert!(check_payout(1, debt).is_ok());
         assert!(check_payout(100_000, debt).is_ok());
         assert!(check_payout(240_000, debt).is_ok());
-        assert_eq!(check_payout(240_001, debt).unwrap_err().to_string(), "Сумма больше долга 2 400,00 руб.");
+        assert_eq!(
+            check_payout(240_001, debt).unwrap_err().to_string(),
+            "Сумма больше долга 2 400,00 руб."
+        );
     }
 
     // ТН-8: возвраты
