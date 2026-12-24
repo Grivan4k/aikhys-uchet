@@ -1,6 +1,7 @@
 // Интерфейс настольного приложения «Ай Хыс». Все данные приходят из команд Rust через api().
 
-const S = { user: null, page: 'sale', refs: {}, sale: { lines: [], msg: null }, intake: null };
+const S = { user: null, page: 'sale', refs: {}, sale: { id: null, number: null, lines: [], msg: null, dirty: false }, intake: null };
+const newSale = () => ({ id: null, number: null, lines: [], msg: null, dirty: false });
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -136,12 +137,49 @@ function renderShell() {
     a.onclick = () => go(a.dataset.page);
     a.onkeydown = (e) => e.key === 'Enter' && go(a.dataset.page);
   });
-  $('#logout').onclick = async () => { await api('auth.logout'); S.user = null; renderLogin(); };
+  const logout = async () => { await api('auth.logout'); S.user = null; S.sale = newSale(); S.intake = null; renderLogin(); };
+  $('#logout').onclick = () => (dirty() ? askSave(logout) : logout());
   go(S.page);
 }
 
+// Есть ли в открытой форме изменения, которые не записаны в базу
+// S.form – открытая карточка справочника (мастер), у нее своя функция сохранения
+const dirty = () => (S.page === 'sale' && S.sale.dirty && S.sale.lines.length > 0) || (S.page === 'intake' && S.intake && S.intake.dirty)
+  || !!(S.form && S.form.dirty);
+
 function go(page) {
+  if (page !== S.page && dirty()) return askSave(() => go2(page));
+  go2(page);
+}
+
+// «Сохранить изменения?»: Да – записать документ без проведения, Нет – не сохранять, Отмена – остаться в форме
+function askSave(next) {
+  const card = S.form && S.form.dirty;
+  modal(`<h2>Сохранить изменения?</h2><p>${card ? `Изменения в форме «${esc(S.form.title)}» не сохранены.`
+    : `Документ в форме «${S.page === 'sale' ? 'Продажа' : 'Прием на комиссию'}» не записан.
+    «Да» записывает его без проведения, документ можно будет открыть из журнала.`}</p><div id="flash" hidden></div>
+    <div class="row-actions"><button id="q-cancel">Отмена</button><button id="q-no">Нет</button><button class="primary" id="q-yes">Да</button></div>`);
+  $('#q-cancel').onclick = closeModal;
+  $('#q-no').onclick = () => {
+    if (card) S.form = null; else if (S.page === 'sale') S.sale = newSale(); else S.intake = null;
+    closeModal(); next();
+  };
+  $('#q-yes').onclick = act(async () => {
+    if (card) { await S.form.save(); S.form = null; closeModal(); await next(); flash('Сохранено'); return; }
+    const sale = S.page === 'sale';
+    const doc = sale ? await saveSale() : await saveIntake();
+    closeModal();
+    await next();
+    // переход на другую страницу скрывает сообщения, поэтому подтверждение показывается после него
+    flash(`${sale ? 'Продажа' : 'Прием'} ${doc.number} записан${sale ? 'а' : ''} без проведения`);
+  });
+}
+
+function go2(page) {
   S.page = page;
+  S.form = null;
+  $('#page').onchange = null;
+  $('#page').oninput = null;
   document.querySelectorAll('.side a').forEach((a) => a.classList.toggle('on', a.dataset.page === page));
   $('#flash').hidden = true;
   closeModal();
@@ -155,7 +193,7 @@ async function pageSale() {
   const s = S.sale;
   const tot = s.lines.reduce((a, l) => ({ sum: a.sum + l.sum_kop, c: a.c + l.commission_kop, m: a.m + l.master_kop }), { sum: 0, c: 0, m: 0 });
   $('#page').innerHTML = `
-  <div class="bar"><h1 class="grow" style="margin:0">Продажа</h1><span class="tag">новый документ</span></div>
+  <div class="bar"><h1 class="grow" style="margin:0">Продажа</h1><span class="tag">${s.id ? `черновик ${esc(s.number)}` : 'новый документ'}</span></div>
   <div class="grid2" style="grid-template-columns:minmax(0,1fr) 280px"><div>
     <div class="bar"><input class="scan" id="scan" placeholder="Штрихкод, инвентарный номер или название" autocomplete="off"><button id="find">Найти</button><span class="hint">F2 – поиск по названию</span></div>
     ${s.msg ? `<div class="msg err">${esc(s.msg)}</div>` : ''}
@@ -164,9 +202,9 @@ async function pageSale() {
       <td class="n">${l.quantity}</td><td class="n">${esc(l.item.price)}</td><td class="n">${pct(l.item.commission_bp)}</td><td class="n">${rub(l.commission_kop)}</td><td class="n">${rub(l.master_kop)}</td>
       <td><button data-del="${i}" title="Удалить строку">×</button></td></tr>`).join('') || '<tr><td colspan="10" class="muted">Отсканируйте изделие</td></tr>'}</tbody></table>
     <div class="panel" style="margin-top:12px;display:flex;justify-content:space-between;align-items:flex-end">
-      <div class="form" style="grid-template-columns:110px 180px"><label for="pm">Оплата</label><select id="pm">${options(pm, 2)}</select></div>
+      <div class="form" style="grid-template-columns:110px 180px"><label for="pm">Оплата</label><select id="pm">${options(pm, s.payment_method_id || 2)}</select></div>
       <div class="totals"><span>Итого:</span><b class="sum-big">${rub(tot.sum)} ₽</b><span class="muted">вознаграждение магазина:</span><b class="muted">${rub(tot.c)} ₽</b><span class="muted">мастерам:</span><b class="muted">${rub(tot.m)} ₽</b></div></div>
-    <div class="bar" style="justify-content:flex-end"><button id="clear">Очистить</button><button class="primary" id="post" ${s.lines.length ? '' : 'disabled'}>Провести (F9)</button></div>
+    <div class="bar" style="justify-content:flex-end"><button id="clear">Очистить</button><button id="save" ${s.lines.length ? '' : 'disabled'}>Записать</button><button class="primary" id="post" ${s.lines.length ? '' : 'disabled'}>Провести (F9)</button></div>
   </div><div>
     <div class="panel"><h2>Напоминания</h2><ul class="list" style="padding-left:18px;margin:0">
       ${rem.without_uin ? `<li><span class="tag warn">УИН</span> ${rem.without_uin} укр. из драгметалла без УИН</li>` : ''}
@@ -199,8 +237,10 @@ async function pageSale() {
   };
   scan.onkeydown = (e) => { if (e.key === 'Enter') add(); };
   $('#find').onclick = add;
-  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { s.lines.splice(+b.dataset.del, 1); s.msg = null; pageSale(); }));
-  $('#clear').onclick = () => { s.lines = []; s.msg = null; pageSale(); };
+  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { s.lines.splice(+b.dataset.del, 1); s.msg = null; s.dirty = true; pageSale(); }));
+  $('#pm').onchange = () => { s.payment_method_id = +$('#pm').value; s.dirty = true; };
+  $('#clear').onclick = () => { S.sale = s.id ? { ...newSale(), id: s.id, number: s.number, dirty: true } : newSale(); pageSale(); };
+  $('#save').onclick = act(async () => { await saveSale(); pageSale(); });
   $('#post').onclick = postSale;
 }
 
@@ -212,11 +252,30 @@ async function addSaleItem(itemId) {
     const p = await api('sale.preview', { item_id: itemId, quantity: qty });
     if (have) Object.assign(have, p); else s.lines.push(p);
     s.msg = null;
+    s.dirty = true;
   } catch (e) {
     const it = await api('items.card', { id: itemId }).catch(() => null);
     s.msg = it ? `Изделие ${it.item.inventory_no} «${it.item.name}» нельзя продать: ${e}` : String(e);
   }
   pageSale();
+}
+
+async function openSaleDraft(id) {
+  const f = await api('sale.form', { id });
+  const s = { ...newSale(), id, number: (await api('sale.get', { id })).number, payment_method_id: f.payment_method_id };
+  const errors = [];
+  for (const l of f.lines) {
+    const it = await api('items.card', { id: l.item_id });
+    try { s.lines.push(await api('sale.preview', { item_id: l.item_id, quantity: l.quantity })); } catch (e) {
+      // строка без проверки: показать ее можно, провести – нет
+      const item = it.item;
+      s.lines.push({ item, quantity: l.quantity, sum_kop: item.price_kop * l.quantity, commission_kop: 0, master_kop: 0, bad: true });
+      errors.push(`${item.inventory_no} «${item.name}»: ${e}`);
+    }
+  }
+  s.msg = errors.length ? 'Нельзя провести: ' + errors.join('; ') : null;
+  S.sale = s;
+  go2('sale');
 }
 
 function pickItem(list, text) {
@@ -228,12 +287,23 @@ function pickItem(list, text) {
   $('#m-close').onclick = closeModal;
 }
 
+const saleArgs = () => ({ id: S.sale.id, payment_method_id: +($('#pm')?.value || S.sale.payment_method_id || 2),
+  lines: S.sale.lines.map((l) => ({ item_id: l.item.id, quantity: l.quantity })) });
+
+// Записать продажу без проведения: остатки не меняются, документ можно провести позже
+async function saveSale() {
+  const doc = await call('sale.save', saleArgs());
+  S.sale = newSale();
+  flash(`Продажа ${doc.number} записана без проведения`);
+  return doc;
+}
+
 async function postSale() {
   const s = S.sale;
   if (!s.lines.length) return;
   try {
-    const doc = await api('sale.post', { payment_method_id: +$('#pm').value, lines: s.lines.map((l) => ({ item_id: l.item.id, quantity: l.quantity })) });
-    s.lines = []; s.msg = null;
+    const doc = await api('sale.post', saleArgs());
+    S.sale = newSale();
     await pageSale();
     flash(`Продажа ${doc.number} проведена на сумму ${doc.total} ₽`);
     printHtml(`<h3>Товарный чек № ${esc(doc.number)} от ${ru(doc.date)}</h3><p>Магазин «Ай Хыс». Оплата: ${esc(doc.payment)}</p>
@@ -250,15 +320,15 @@ const emptyLine = () => ({ name: '', category_id: '', material_id: '', price: ''
 
 async function pageIntake() {
   const [cats, mats, masters] = await Promise.all([ref('category'), ref('material'), api('masters.list', {})]);
-  if (!S.intake) S.intake = { master_id: '', lines: [emptyLine()], sel: 0 };
+  if (!S.intake) S.intake = { id: null, number: null, master_id: '', lines: [emptyLine()], sel: 0, dirty: false };
   const d = S.intake;
   const m = masters.find((x) => x.master.id == d.master_id);
   const contract = m?.contract;
   $('#page').innerHTML = `
-  <div class="bar"><h1 class="grow" style="margin:0">Прием на комиссию</h1><span class="tag">новый документ</span></div>
+  <div class="bar"><h1 class="grow" style="margin:0">Прием на комиссию</h1><span class="tag">${d.id ? `черновик ${esc(d.number)}` : 'новый документ'}</span></div>
   <div class="panel form" style="grid-template-columns:90px 340px 80px 1fr"><label for="i-master">Мастер</label>
     <select id="i-master"><option value="">– выберите –</option>${masters.map((x) => `<option value="${x.master.id}" ${x.master.id == d.master_id ? 'selected' : ''}>${esc(x.master.last_name)} ${esc(x.master.first_name)} ${esc(x.master.middle_name || '')}</option>`).join('')}</select>
-    <label>Договор</label><div>${contract ? `№ ${esc(contract.number)} от ${ru(contract.signed_on)}, ${esc(contract.commission)} %` : (d.master_id ? '<span class="tag warn">нет действующего договора</span>' : '<span class="muted">–</span>')}</div></div>
+    <label>Договор</label><div>${contract ? `№ ${esc(contract.number)} от ${ru(contract.signed_on)}, ${esc(contract.commission)} %` : (d.master_id ? `<span class="tag warn">нет действующего договора</span>${S.user.role_id === 1 ? ' <button id="i-contract">Оформить договор</button>' : ' – обратитесь к администратору'}` : '<span class="muted">–</span>')}</div></div>
   <table class="lines"><thead><tr><th class="n">№</th><th>Наименование</th><th style="width:170px">Категория</th><th style="width:150px">Материал</th><th class="n" style="width:70px">Кол.</th><th class="n" style="width:120px">Цена мастера, ₽</th><th style="width:110px">Украшение</th><th></th></tr></thead>
   <tbody>${d.lines.map((l, i) => `<tr class="${i === d.sel ? 'sel' : ''}" data-row="${i}"><td class="n">${i + 1}</td>
     <td><input data-f="name" value="${esc(l.name)}" maxlength="100"></td>
@@ -269,8 +339,10 @@ async function pageIntake() {
     <td><button data-del="${i}" title="Удалить строку">×</button></td></tr>`).join('')}</tbody></table>
   <div id="jew-panel"></div>
   <div class="bar" style="justify-content:flex-end;margin-top:12px"><button id="add-line">Добавить изделие</button><button id="add-cat">Новая категория или материал</button>
-    <button class="primary" id="i-post" ${contract ? '' : 'disabled'}>Провести и напечатать квитанцию</button></div>`;
-  $('#i-master').onchange = (e) => { d.master_id = e.target.value; pageIntake(); };
+    <button id="i-save" ${contract ? '' : 'disabled'}>Записать</button><button class="primary" id="i-post" ${contract ? '' : 'disabled'}>Провести и напечатать квитанцию</button></div>`;
+  $('#i-master').onchange = (e) => { d.master_id = e.target.value; d.dirty = true; pageIntake(); };
+  if ($('#i-contract')) $('#i-contract').onclick = () => { const id = +d.master_id; go('masters'); setTimeout(() => masterCard(id), 0); };
+  $('#page').onchange = () => (d.dirty = true);
   document.querySelectorAll('tr[data-row]').forEach((tr) => {
     const i = +tr.dataset.row;
     tr.onclick = (e) => { if (d.sel !== i && e.target.tagName !== 'BUTTON') { d.sel = i; renderJewelry(); document.querySelectorAll('tr[data-row]').forEach((t) => t.classList.toggle('sel', +t.dataset.row === i)); } };
@@ -282,10 +354,11 @@ async function pageIntake() {
       };
     });
   });
-  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { d.lines.splice(+b.dataset.del, 1); if (!d.lines.length) d.lines.push(emptyLine()); d.sel = 0; pageIntake(); }));
-  $('#add-line').onclick = () => { d.lines.push(emptyLine()); d.sel = d.lines.length - 1; pageIntake(); };
+  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { d.lines.splice(+b.dataset.del, 1); if (!d.lines.length) d.lines.push(emptyLine()); d.sel = 0; d.dirty = true; pageIntake(); }));
+  $('#add-line').onclick = () => { d.lines.push(emptyLine()); d.sel = d.lines.length - 1; d.dirty = true; pageIntake(); };
   $('#add-cat').onclick = addRefDialog;
   $('#i-post').onclick = act(postIntake);
+  $('#i-save').onclick = act(async () => { await saveIntake(); pageIntake(); });
   renderJewelry();
 }
 
@@ -322,17 +395,42 @@ async function renderJewelry() {
   $('#ins-add').onclick = () => { j.inserts.push({ insert_kind_id: ins[0].id, quantity: 1, weight: '' }); renderJewelry(); };
 }
 
-async function postIntake() {
+async function intakeArgs() {
   const d = S.intake;
   const masters = await api('masters.list', {});
   const m = masters.find((x) => x.master.id == d.master_id);
+  if (!m || !m.contract) { flash('Выберите мастера с действующим договором', true); throw new Error('нет договора'); }
   const lines = d.lines.filter((l) => l.name.trim() || l.price).map((l) => ({
     name: l.name, category_id: +l.category_id || 0, material_id: +l.material_id || 0, price: String(l.price), quantity: +l.quantity, description: null,
     jewelry: l.jewelry && { kind_id: +l.jewelry.kind_id, size: l.jewelry.size || null, inserts: l.jewelry.inserts.map((x) => ({ ...x, weight: x.weight || null })),
       precious: l.jewelry.precious && { ...l.jewelry.precious, uin: l.jewelry.precious.uin || null } },
   }));
-  if (lines.some((l) => !l.category_id || !l.material_id)) return flash('Укажите категорию и материал в каждой строке', true);
-  const doc = await call('intake.post', { contract_id: m.contract.id, doc_date: today(), lines });
+  if (lines.some((l) => !l.category_id || !l.material_id)) { flash('Укажите категорию и материал в каждой строке', true); throw new Error('строки'); }
+  return { id: d.id, contract_id: m.contract.id, doc_date: today(), lines };
+}
+
+// Записать прием без проведения: изделия не поступают в продажу, документ можно изменить и провести позже
+async function saveIntake() {
+  const doc = await call('intake.save', await intakeArgs());
+  S.intake = null;
+  flash(`Прием ${doc.number} записан без проведения`);
+  return doc;
+}
+
+async function openIntakeDraft(id) {
+  const f = await api('intake.form', { id });
+  const doc = await api('intake.get', { id });
+  S.intake = {
+    id, number: doc.number, master_id: String(f.master_id), sel: 0, dirty: false,
+    lines: f.doc.lines.map((l) => ({ ...l, category_id: String(l.category_id), material_id: String(l.material_id),
+      jewelry: l.jewelry && { ...l.jewelry, size: l.jewelry.size || '', precious: l.jewelry.precious && { ...l.jewelry.precious, uin: l.jewelry.precious.uin || '' },
+        inserts: l.jewelry.inserts.map((x) => ({ ...x, weight: x.weight || '' })) } })),
+  };
+  go2('intake');
+}
+
+async function postIntake() {
+  const doc = await call('intake.post', await intakeArgs());
   S.intake = null;
   await pageIntake();
   flash(`Прием ${doc.number} проведен: ${doc.lines.length} изд. на сумму ${doc.total} ₽`);
@@ -457,11 +555,20 @@ async function masterCard(id) {
       <span class="muted">Продано за все время, шт.</span><b>${x.sold}</b><span class="muted">Начислено к выплате</span><b>${x.debt} ₽</b></div>
       <div class="bar" style="margin:10px 0 0;justify-content:flex-end"><button id="m-rep">Отчет комиссионера</button>${admin ? `<button class="primary" id="m-pay" ${x.debt_kop > 0 ? '' : 'disabled'}>Выплатить</button>` : ''}</div></div>` : ''}</div></div>
   <div class="bar" style="justify-content:flex-end"><button id="m-back">К списку</button>${admin && id ? `<button id="m-arch">${m.is_archived ? 'Вернуть из архива' : 'В архив'}</button>` : ''}${admin ? '<button class="primary" id="m-save">Сохранить</button>' : ''}</div>`;
-  $('#m-back').onclick = pageMasters;
-  if ($('#m-save')) $('#m-save').onclick = act(async () => {
+  const form = { title: 'Карточка мастера', dirty: false, save: async () => {
     const data = { last_name: $('#m-last').value, first_name: $('#m-first').value, middle_name: $('#m-mid').value, phone: $('#m-phone').value,
       inn: $('#m-inn').value, status_id: +$('#m-st').value, payout_method_id: +$('#m-pm').value, note: $('#m-note').value };
-    const nid = await call('masters.save', { id, data }, 'Сохранено');
+    const nid = await call('masters.save', { id, data });
+    form.dirty = false;
+    return nid;
+  } };
+  S.form = admin ? form : null;
+  const panel = $('#page .panel.form');
+  if (admin) panel.oninput = panel.onchange = () => (form.dirty = true);
+  $('#m-back').onclick = () => (dirty() ? askSave(pageMasters) : pageMasters());
+  if ($('#m-save')) $('#m-save').onclick = act(async () => {
+    const nid = await form.save();
+    flash('Сохранено');
     masterCard(nid);
   });
   if ($('#m-arch')) $('#m-arch').onclick = act(async () => { await call('masters.archive', { id, archived: !m.is_archived }); pageMasters(); });
@@ -541,18 +648,35 @@ async function pageDebts() {
 const KINDS = [['', 'Все документы'], ['intake', 'Прием на комиссию'], ['sale', 'Продажа'], ['customer_return', 'Возврат от покупателя'], ['master_return', 'Возврат мастеру'], ['write_off', 'Списание'], ['payout', 'Выплата мастеру']];
 
 async function pageJournal() {
-  const f = S.journal || (S.journal = { kind: '', from: monthStart(), to: today() });
-  const rows = await api('journal.list', f);
+  const f = S.journal || (S.journal = { kind: '', from: monthStart(), to: today(), master_id: null });
+  const [rows, masters] = await Promise.all([api('journal.list', f), api('masters.list', { archived: true })]);
   const admin = S.user.role_id === 1;
+  const own = (k) => admin || k === 'sale' || k === 'intake';
   $('#page').innerHTML = `<h1>Журнал документов</h1>
   <div class="bar"><select id="j-kind">${KINDS.map((k) => `<option value="${k[0]}" ${k[0] === f.kind ? 'selected' : ''}>${k[1]}</option>`).join('')}</select>
-    <input id="j-from" type="date" value="${f.from}">–<input id="j-to" type="date" value="${f.to}"><button id="j-go">Показать</button></div>
-  <table><thead><tr><th>Дата</th><th>Номер</th><th>Вид</th><th>Содержание</th><th>Проведен</th>${admin ? '<th></th>' : ''}</tr></thead>
-  <tbody>${rows.map((r) => `<tr class="click" data-kind="${r.kind}" data-id="${r.id}"><td>${ru(r.date)}</td><td>${esc(r.number)}</td><td>${esc(r.kind_name)}</td><td>${esc(r.info)}</td>
+    <input id="j-from" type="date" value="${f.from}">–<input id="j-to" type="date" value="${f.to}">
+    <select id="j-master"><option value="">Все мастера</option>${masters.map((x) => `<option value="${x.master.id}" ${x.master.id === f.master_id ? 'selected' : ''}>${esc(x.master.last_name)} ${esc(x.master.first_name)}</option>`).join('')}</select>
+    <button id="j-go">Показать</button></div>
+  <table><thead><tr><th>Дата</th><th>Номер</th><th>Вид</th><th>Содержание</th><th>Проведен</th><th></th></tr></thead>
+  <tbody>${rows.map((r) => `<tr class="click" data-kind="${r.kind}" data-id="${r.id}" data-posted="${r.posted ? 1 : 0}"><td>${ru(r.date)}</td><td>${esc(r.number)}</td><td>${esc(r.kind_name)}</td><td>${esc(r.info)}</td>
     <td>${r.posted ? '<span class="tag ok">да</span>' : '<span class="tag">нет</span>'}</td>
-    ${admin ? `<td>${r.posted ? `<button data-unpost="${r.kind}:${r.id}">Отменить проведение</button>` : ''}</td>` : ''}</tr>`).join('') || '<tr><td colspan="6" class="muted">Документов нет</td></tr>'}</tbody></table>
-  <p class="hint">Двойной щелчок по продаже открывает ее состав и возврат от покупателя, по приему – повторную печать квитанции.</p>`;
-  $('#j-go').onclick = () => { S.journal = { kind: $('#j-kind').value, from: $('#j-from').value, to: $('#j-to').value }; pageJournal(); };
+    <td>${r.posted ? (admin ? `<button data-unpost="${r.kind}:${r.id}">Отменить проведение</button>` : '')
+      : (own(r.kind) ? `<button data-repost="${r.kind}:${r.id}">Провести</button><button data-delete="${r.kind}:${r.id}">Удалить</button>` : '')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Документов нет</td></tr>'}</tbody></table>
+  <p class="hint">Двойной щелчок открывает документ. Проведенный документ открывается только для просмотра; записанные без проведения продажа и прием открываются в форме для изменения.</p>`;
+  $('#j-go').onclick = () => { S.journal = { kind: $('#j-kind').value, from: $('#j-from').value, to: $('#j-to').value, master_id: +$('#j-master').value || null }; pageJournal(); };
+  document.querySelectorAll('[data-repost]').forEach((b) => (b.onclick = act(async (e) => {
+    e.stopPropagation();
+    const [kind, id] = b.dataset.repost.split(':');
+    await call('docs.repost', { kind, id: +id }, 'Документ проведен');
+    pageJournal();
+  })));
+  document.querySelectorAll('[data-delete]').forEach((b) => (b.onclick = act(async (e) => {
+    e.stopPropagation();
+    const [kind, id] = b.dataset.delete.split(':');
+    if (!confirm('Удалить непроведенный документ? Восстановить его будет нельзя.')) return;
+    await call('docs.delete', { kind, id: +id }, 'Документ удален');
+    pageJournal();
+  })));
   document.querySelectorAll('[data-unpost]').forEach((b) => (b.onclick = act(async (e) => {
     e.stopPropagation();
     const [kind, id] = b.dataset.unpost.split(':');
@@ -560,10 +684,18 @@ async function pageJournal() {
     await call('docs.unpost', { kind, id: +id }, 'Проведение отменено');
     pageJournal();
   })));
-  document.querySelectorAll('tr.click').forEach((tr) => (tr.ondblclick = () => openDoc(tr.dataset.kind, +tr.dataset.id)));
+  document.querySelectorAll('tr.click').forEach((tr) => (tr.ondblclick = () => {
+    const posted = tr.dataset.posted === '1';
+    openDoc(tr.dataset.kind, +tr.dataset.id, posted, tr);
+  }));
 }
 
-async function openDoc(kind, id) {
+async function openDoc(kind, id, posted, tr) {
+  // черновик продажи или приема открывается в форме для изменения
+  if (!posted && (kind === 'sale' || kind === 'intake')) {
+    if (dirty()) return askSave(() => (kind === 'sale' ? openSaleDraft(id) : openIntakeDraft(id)));
+    return kind === 'sale' ? openSaleDraft(id) : openIntakeDraft(id);
+  }
   if (kind === 'intake') {
     const d = await api('intake.get', { id });
     modal(`<h2>Прием ${esc(d.number)} от ${ru(d.date)}</h2>${receiptHtml(d).replace(/<h3>.*?<\/h3>/, '')}
@@ -583,7 +715,11 @@ async function openDoc(kind, id) {
       try { const r = await api('returns.customer', { reason: $('#r-reason').value, doc_date: '', lines }); closeModal(); flash(`Возврат ${r.number} проведен`); pageJournal(); } catch (e) { flash(String(e), true); }
     };
   } else {
-    return;
+    const c = tr ? [...tr.cells].map((x) => x.innerText) : [];
+    modal(`<h2>${esc(c[2] || 'Документ')} ${esc(c[1] || '')} от ${esc(c[0] || '')}</h2>
+      <div class="form"><label>Содержание</label><div>${esc(c[3] || '')}</div><label>Проведен</label><div>${posted ? 'да' : 'нет'}</div></div>
+      <p class="hint">Документ открыт только для просмотра. Чтобы изменить проведенный документ, отмените проведение и оформите новый.</p>
+      <div class="row-actions"><button id="m-close">Закрыть</button></div>`);
   }
   $('#m-close').onclick = closeModal;
 }
@@ -640,8 +776,19 @@ async function pageBackup() {
   $('#page').innerHTML = `<h1>Резервная копия</h1><div class="panel" style="max-width:640px">
     <p>Копия базы создается в выбранной папке, файл называется по дате и времени, например aikhys-2026-12-26_18-30.db. Работу с программой останавливать не нужно.</p>
     <div class="form"><label for="b-dir">Папка</label><input id="b-dir" value="${esc(dir)}" placeholder="например, D:\\Копии или /home/user/копии"></div>
-    <p class="hint">Для восстановления закройте программу и замените файл базы копией (см. руководство системного программиста).</p>
-    <div class="row-actions"><button class="primary" id="b-go">Создать копию</button></div></div>`;
+    <div class="row-actions"><button class="primary" id="b-go">Создать копию</button></div></div>
+  <div class="panel" style="max-width:640px"><h2>Восстановление из копии</h2>
+    <p>Все данные программы будут заменены данными из копии. Перед заменой текущая база сохраняется в папке данных программы
+    под именем aikhys-before-restore-<дата>.db. После восстановления нужно войти заново.</p>
+    <div class="form"><label for="b-file">Файл копии</label><input id="b-file" placeholder="полный путь к файлу aikhys-….db"></div>
+    <div class="row-actions"><button id="b-restore">Восстановить</button></div></div>`;
+  $('#b-restore').onclick = act(async () => {
+    if (!confirm('Заменить все данные программы данными из копии?')) return;
+    const r = await call('backup.restore', { path: $('#b-file').value.trim() });
+    S.user = null; S.sale = newSale(); S.intake = null;
+    renderLogin();
+    flash('База восстановлена. Прежние данные сохранены в файле ' + r.safety_copy);
+  });
   $('#b-go').onclick = act(async () => {
     try { localStorage.setItem('backupDir', $('#b-dir').value); } catch (e) { /* хранилище может быть недоступно */ }
     const p = await call('backup.create', { dir: $('#b-dir').value });
@@ -666,7 +813,7 @@ const PAGES = { sale: pageSale, intake: pageIntake, items: pageItems, journal: p
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#modal').innerHTML) { closeModal(); return; }
   if (!S.user) return;
-  if (e.key === 'F9' && S.page === 'sale') { e.preventDefault(); postSale(); }
+  if (e.key === 'F9' && S.page === 'sale' && !$('#modal').innerHTML) { e.preventDefault(); postSale(); }
   if (e.key === 'F2' && S.page === 'sale') { e.preventDefault(); const s = $('#scan'); if (s) { s.focus(); s.placeholder = 'Название изделия'; } }
 });
 
